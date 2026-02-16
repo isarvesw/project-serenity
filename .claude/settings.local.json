@@ -15,7 +15,10 @@
       "Bash(file:*)",
       "Bash(git init:*)",
       "Bash(.gitignore:*)",
-      "Bash(git add:*)"
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git tag:*)",
+      "Bash(sqlite3:*)"
     ]
   }
 }
