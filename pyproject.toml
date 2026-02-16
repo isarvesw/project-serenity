@@ -1,0 +1,40 @@
+[project]
+name = "serenity"
+version = "0.1.0"
+description = "Systematic investment and trading system for US Equities + Options"
+readme = "CLAUDE.md"
+requires-python = ">=3.12"
+dependencies = [
+    "pandas>=2.1",
+    "polars>=0.20",
+    "numpy>=1.26",
+    "pyyaml>=6.0",
+    "pydantic>=2.5",
+    "yfinance>=0.2.31",
+    "pandas-ta>=0.3.14b1",
+    "pyarrow>=14.0",
+    "matplotlib>=3.8",
+    "plotly>=5.18",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4",
+    "pytest-cov>=4.1",
+    "ruff>=0.1",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/serenity"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100

@@ -1,0 +1,36 @@
+r_percent: 0.01
+max_heat_r: 5.0
+cluster_limits:
+  max_per_strategy: 3
+  max_per_sector: 3
+  max_same_direction: 4
+drawdown_throttle:
+  - level: normal
+    dd_range: [0.0, 0.10]
+    r_percent: 0.01
+    max_heat_r: 5.0
+  - level: moderate
+    dd_range: [0.10, 0.15]
+    r_percent: 0.0075
+    max_heat_r: 4.0
+  - level: severe
+    dd_range: [0.15, 0.20]
+    r_percent: 0.005
+    max_heat_r: 3.0
+  - level: halt
+    dd_range: [0.25, 1.0]
+    r_percent: 0.0
+    max_heat_r: 0.0
+volatility_adjustment:
+  enabled: true
+  vix_percentile_threshold: 80
+  heat_reduction_r: 1.0
+kill_switches:
+  negative_expectancy:
+    rolling_trades: 30
+    threshold_r: 0.0
+  max_drawdown:
+    multiplier: 1.5
+  low_profit_factor:
+    rolling_trades: 20
+    threshold: 1.1

@@ -1,0 +1,9 @@
+account:
+  initial_equity: 10000.0
+  currency: USD
+paths:
+  data_dir: data/
+  clean_dir: data/clean/daily/
+  db_path: data/serenity.db
+logging:
+  level: INFO

@@ -1,0 +1,20 @@
+name: breakout
+enabled: false
+universe: swing_universe
+instrument_mode: stocks_only
+parameters:
+  lookback_period: 20
+  volume_surge_multiplier: 1.5
+  atr_period: 14
+entry_rules:
+  breakout_above: high_20
+  volume_confirmation: true
+stop_rules:
+  method: atr_multiple
+  atr_multiple: 1.5
+exit_rules:
+  primary_target_r: 2.0
+  trailing:
+    method: atr
+    atr_multiple: 1.0
+    activate_after_r: 1.5

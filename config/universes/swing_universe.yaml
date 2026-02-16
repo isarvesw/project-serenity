@@ -1,0 +1,8 @@
+name: swing_universe
+refresh_frequency: monthly
+filters:
+  market_cap_min: 2_000_000_000
+  avg_daily_volume_min: 1_000_000
+  price_min: 10.0
+source:
+  base_list: sp500

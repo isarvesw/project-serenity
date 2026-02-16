@@ -1,0 +1,23 @@
+name: swing_trend
+enabled: true
+universe: swing_universe
+instrument_mode: stocks_only
+parameters:
+  trend_ma_period: 50
+  entry_ma_period: 20
+  rsi_period: 14
+  rsi_range: [40, 50]
+  atr_period: 14
+entry_rules:
+  price_above_ma: 50
+  pullback_to_ma: 20
+  confirmation: bullish_reversal
+stop_rules:
+  method: atr_multiple
+  atr_multiple: 1.2
+exit_rules:
+  primary_target_r: 2.5
+  trailing:
+    method: atr
+    atr_multiple: 1.0
+    activate_after_r: 2.5

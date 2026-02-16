@@ -1,0 +1,378 @@
+"""Event-driven backtest engine."""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from dataclasses import dataclass, field
+from datetime import date
+
+import pandas as pd
+
+from serenity.backtest.metrics import MetricsCalculator, PerformanceMetrics
+from serenity.backtest.simulator import FillResult, FillSimulator
+from serenity.config.models import BacktestConfig, RiskConfig
+from serenity.core.enums import Direction, ExitReason, OrderType, PositionStatus
+from serenity.core.models import Order, Position, Signal, Trade
+from serenity.core.time_utils import get_trading_days
+from serenity.risk.engine import RiskEngine
+from serenity.strategy.base import Strategy
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class PortfolioState:
+    """Tracks the current state of the backtest portfolio."""
+
+    equity: float
+    cash: float
+    open_positions: dict[str, Position] = field(default_factory=dict)
+    closed_trades: list[Trade] = field(default_factory=list)
+    equity_curve: list[dict] = field(default_factory=list)
+    pending_orders: list[Order] = field(default_factory=list)
+
+    @property
+    def peak_equity(self) -> float:
+        if not self.equity_curve:
+            return self.equity
+        return max(row["equity"] for row in self.equity_curve)
+
+
+class BacktestEngine:
+    """Event-driven backtest loop.
+
+    For each date:
+    1. Check exits (stops, targets, trailing) for open positions
+    2. Run each strategy's compute_signals()
+    3. Evaluate signals through RiskEngine
+    4. Simulate fills for approved orders (next bar open + slippage)
+    5. Update portfolio state
+    6. Record daily snapshot
+    """
+
+    def __init__(
+        self,
+        strategies: list[Strategy],
+        risk_engine: RiskEngine,
+        fill_simulator: FillSimulator,
+        initial_equity: float = 10000.0,
+    ):
+        self._strategies = strategies
+        self._risk_engine = risk_engine
+        self._simulator = fill_simulator
+        self._initial_equity = initial_equity
+
+    def run(
+        self,
+        data: dict[str, pd.DataFrame],
+        start_date: date,
+        end_date: date,
+    ) -> BacktestResult:
+        """Run a complete backtest.
+
+        Args:
+            data: {symbol: DataFrame} with OHLCV data.
+            start_date: First date of backtest.
+            end_date: Last date of backtest.
+        """
+        portfolio = PortfolioState(
+            equity=self._initial_equity,
+            cash=self._initial_equity,
+        )
+
+        trading_days = get_trading_days(start_date, end_date)
+        if not trading_days:
+            logger.warning("No trading days in date range")
+            return self._build_result(portfolio)
+
+        # Pre-index data by date for fast lookup
+        data_by_date: dict[str, dict[date, pd.Series]] = {}
+        for symbol, df in data.items():
+            df = df.copy()
+            df["date"] = pd.to_datetime(df["date"]).dt.date
+            indexed = {row["date"]: row for _, row in df.iterrows()}
+            data_by_date[symbol] = indexed
+
+        logger.info(
+            f"Backtest: {start_date} to {end_date}, "
+            f"{len(trading_days)} trading days, {len(data)} symbols"
+        )
+
+        for i, current_date in enumerate(trading_days):
+            # 1. Check exits for open positions
+            self._check_exits(portfolio, data_by_date, current_date)
+
+            # 2. Fill pending orders from previous day's signals
+            if portfolio.pending_orders and i > 0:
+                self._fill_pending_orders(portfolio, data_by_date, current_date)
+
+            # 3. Run strategies to generate new signals
+            # Build data slices up to current date for each symbol
+            data_slice = self._get_data_slice(data, current_date)
+            new_signals: list[Signal] = []
+            for strategy in self._strategies:
+                try:
+                    signals = strategy.compute_signals(data_slice, current_date)
+                    new_signals.extend(signals)
+                except Exception as e:
+                    logger.error(f"Strategy {strategy.name()} error on {current_date}: {e}")
+
+            # 4. Evaluate signals through risk engine
+            portfolio.pending_orders.clear()
+            for signal in new_signals:
+                # Skip if we already have a position in this symbol
+                if signal.symbol in portfolio.open_positions:
+                    continue
+
+                decision = self._risk_engine.evaluate(signal)
+                if decision.approved:
+                    order = Order(
+                        order_id=str(uuid.uuid4())[:8],
+                        signal=signal,
+                        shares=decision.shares,
+                        order_type=OrderType.MARKET,
+                        risk_amount=decision.risk_amount,
+                    )
+                    portfolio.pending_orders.append(order)
+
+            # 5. Record daily snapshot
+            position_value = self._calculate_position_value(
+                portfolio.open_positions, data_by_date, current_date
+            )
+            portfolio.equity = portfolio.cash + position_value
+            self._risk_engine.update_equity(portfolio.equity)
+
+            portfolio.equity_curve.append({
+                "date": current_date,
+                "equity": portfolio.equity,
+                "cash": portfolio.cash,
+                "positions": len(portfolio.open_positions),
+            })
+
+        logger.info(
+            f"Backtest complete: {len(portfolio.closed_trades)} trades, "
+            f"final equity: ${portfolio.equity:,.2f}"
+        )
+        return self._build_result(portfolio)
+
+    def _check_exits(
+        self,
+        portfolio: PortfolioState,
+        data_by_date: dict[str, dict[date, pd.Series]],
+        current_date: date,
+    ) -> None:
+        """Check stop, target, and trailing stop exits."""
+        to_close: list[tuple[str, ExitReason, float]] = []
+
+        for pos_id, position in portfolio.open_positions.items():
+            symbol_data = data_by_date.get(position.symbol, {})
+            bar = symbol_data.get(current_date)
+            if bar is None:
+                continue
+
+            low = float(bar["low"])
+            high = float(bar["high"])
+            close = float(bar["close"])
+
+            if position.direction == Direction.LONG:
+                # Stop hit
+                effective_stop = position.current_stop or position.stop_price
+                if low <= effective_stop:
+                    to_close.append((pos_id, ExitReason.STOP_HIT, effective_stop))
+                    continue
+
+                # Target hit
+                if position.target_price and high >= position.target_price:
+                    to_close.append((pos_id, ExitReason.TARGET_HIT, position.target_price))
+                    continue
+            else:
+                # Short positions
+                effective_stop = position.current_stop or position.stop_price
+                if high >= effective_stop:
+                    to_close.append((pos_id, ExitReason.STOP_HIT, effective_stop))
+                    continue
+
+                if position.target_price and low <= position.target_price:
+                    to_close.append((pos_id, ExitReason.TARGET_HIT, position.target_price))
+                    continue
+
+        # Process exits
+        for pos_id, exit_reason, exit_price in to_close:
+            self._close_position(portfolio, pos_id, current_date, exit_price, exit_reason)
+
+    def _fill_pending_orders(
+        self,
+        portfolio: PortfolioState,
+        data_by_date: dict[str, dict[date, pd.Series]],
+        fill_date: date,
+    ) -> None:
+        """Fill pending orders from previous day."""
+        for order in portfolio.pending_orders:
+            symbol = order.signal.symbol
+            symbol_data = data_by_date.get(symbol, {})
+            bar = symbol_data.get(fill_date)
+            if bar is None:
+                continue
+
+            # Skip if we already have a position (from another order this cycle)
+            if symbol in portfolio.open_positions:
+                continue
+
+            fill = self._simulator.simulate_fill(order, bar, fill_date)
+            if fill.filled:
+                self._open_position(portfolio, order, fill)
+
+        portfolio.pending_orders.clear()
+
+    def _open_position(
+        self, portfolio: PortfolioState, order: Order, fill: FillResult
+    ) -> None:
+        """Open a new position from a filled order."""
+        position = Position(
+            position_id=str(uuid.uuid4())[:8],
+            strategy=order.signal.strategy,
+            symbol=order.signal.symbol,
+            direction=order.signal.direction,
+            entry_date=fill.fill_date,
+            entry_price=fill.fill_price,
+            shares=order.shares,
+            stop_price=order.signal.stop_price,
+            target_price=order.signal.target_price,
+            risk_amount=order.risk_amount,
+            status=PositionStatus.OPEN,
+            current_stop=order.signal.stop_price,
+        )
+        portfolio.open_positions[position.position_id] = position
+        portfolio.cash -= order.shares * fill.fill_price + fill.commission
+
+        # Update risk engine
+        self._risk_engine.update_positions(list(portfolio.open_positions.values()))
+
+    def _close_position(
+        self,
+        portfolio: PortfolioState,
+        position_id: str,
+        exit_date: date,
+        exit_price: float,
+        exit_reason: ExitReason,
+    ) -> None:
+        """Close a position and record the trade."""
+        position = portfolio.open_positions.pop(position_id)
+
+        if position.direction == Direction.LONG:
+            pnl = (exit_price - position.entry_price) * position.shares
+        else:
+            pnl = (position.entry_price - exit_price) * position.shares
+
+        risk_per_share = abs(position.entry_price - position.stop_price)
+        r_multiple = (
+            pnl / (risk_per_share * position.shares) if risk_per_share > 0 else 0.0
+        )
+
+        holding_days = (exit_date - position.entry_date).days
+
+        trade = Trade(
+            trade_id=str(uuid.uuid4())[:8],
+            position=position,
+            exit_date=exit_date,
+            exit_price=exit_price,
+            exit_reason=exit_reason,
+            pnl=round(pnl, 2),
+            r_multiple=round(r_multiple, 4),
+            holding_days=holding_days,
+        )
+
+        portfolio.closed_trades.append(trade)
+        portfolio.cash += position.shares * exit_price
+
+        # Update risk engine
+        self._risk_engine.record_trade(trade)
+        self._risk_engine.update_positions(list(portfolio.open_positions.values()))
+
+    def _calculate_position_value(
+        self,
+        positions: dict[str, Position],
+        data_by_date: dict[str, dict[date, pd.Series]],
+        current_date: date,
+    ) -> float:
+        """Calculate total market value of open positions."""
+        total = 0.0
+        for position in positions.values():
+            symbol_data = data_by_date.get(position.symbol, {})
+            bar = symbol_data.get(current_date)
+            if bar is not None:
+                close = float(bar["close"])
+                if position.direction == Direction.LONG:
+                    total += position.shares * close
+                else:
+                    # Short: value = entry_value + (entry_price - current_price) * shares
+                    total += position.shares * (
+                        2 * position.entry_price - close
+                    )
+            else:
+                # Use entry price if no bar available
+                total += position.shares * position.entry_price
+        return total
+
+    def _get_data_slice(
+        self, data: dict[str, pd.DataFrame], as_of_date: date
+    ) -> dict[str, pd.DataFrame]:
+        """Get data up to and including as_of_date for each symbol."""
+        result: dict[str, pd.DataFrame] = {}
+        for symbol, df in data.items():
+            dates = pd.to_datetime(df["date"]).dt.date
+            mask = dates <= as_of_date
+            sliced = df[mask]
+            if not sliced.empty:
+                result[symbol] = sliced
+        return result
+
+    def _build_result(self, portfolio: PortfolioState) -> BacktestResult:
+        """Build the final backtest result."""
+        equity_df = pd.DataFrame(portfolio.equity_curve)
+        calculator = MetricsCalculator(self._initial_equity)
+        metrics = calculator.calculate(portfolio.closed_trades, equity_df)
+
+        return BacktestResult(
+            trades=portfolio.closed_trades,
+            equity_curve=equity_df,
+            metrics=metrics,
+            initial_equity=self._initial_equity,
+            final_equity=portfolio.equity,
+        )
+
+
+@dataclass
+class BacktestResult:
+    """Complete results from a backtest run."""
+
+    trades: list[Trade]
+    equity_curve: pd.DataFrame
+    metrics: PerformanceMetrics
+    initial_equity: float
+    final_equity: float
+
+    def trades_to_dataframe(self) -> pd.DataFrame:
+        """Convert trades to a DataFrame for analysis."""
+        if not self.trades:
+            return pd.DataFrame()
+
+        records = []
+        for t in self.trades:
+            records.append({
+                "trade_id": t.trade_id,
+                "strategy": t.position.strategy,
+                "symbol": t.position.symbol,
+                "direction": t.position.direction.value,
+                "entry_date": t.position.entry_date,
+                "entry_price": t.position.entry_price,
+                "exit_date": t.exit_date,
+                "exit_price": t.exit_price,
+                "shares": t.position.shares,
+                "pnl": t.pnl,
+                "r_multiple": t.r_multiple,
+                "exit_reason": t.exit_reason.value,
+                "holding_days": t.holding_days,
+            })
+        return pd.DataFrame(records)

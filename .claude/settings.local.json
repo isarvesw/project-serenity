@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(for dir in src/serenity src/serenity/config src/serenity/core src/serenity/data src/serenity/data/providers src/serenity/universe src/serenity/strategy src/serenity/signals src/serenity/risk src/serenity/backtest src/serenity/journal src/serenity/execution src/serenity/execution/brokers src/serenity/analytics tests tests/config tests/core tests/data tests/universe tests/strategy tests/risk tests/backtest tests/signals tests/journal tests/analytics)",
+      "Bash(do touch \"$dir/__init__.py\")",
+      "Bash(done)",
+      "Bash(uv sync:*)",
+      "Bash(uv run pytest:*)",
+      "Bash(uv run python:*)",
+      "Bash(wc:*)",
+      "Bash(find:*)",
+      "Bash(chmod:*)",
+      "Bash(python3:*)",
+      "Bash(tee:*)",
+      "Bash(file:*)",
+      "Bash(git init:*)",
+      "Bash(.gitignore:*)",
+      "Bash(git add:*)"
+    ]
+  }
+}

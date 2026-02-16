@@ -1,0 +1,12 @@
+slippage:
+  model: fixed
+  fixed_per_share: 0.02
+commissions:
+  model: zero
+defaults:
+  start_date: "2019-01-01"
+  end_date: "2024-12-31"
+walk_forward:
+  is_window_days: 756
+  oos_window_days: 252
+  step_days: 126

@@ -1,0 +1,11 @@
+providers:
+  yfinance:
+    enabled: true
+    rate_limit_seconds: 1.0
+    max_retries: 3
+    timeout_seconds: 30
+  alpaca:
+    enabled: false
+    api_key_env: ALPACA_API_KEY
+    api_secret_env: ALPACA_API_SECRET
+    base_url: https://paper-api.alpaca.markets

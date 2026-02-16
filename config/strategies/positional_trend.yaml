@@ -1,0 +1,20 @@
+name: positional_trend
+enabled: false
+universe: positional_universe
+instrument_mode: stocks_only
+parameters:
+  trend_ma_period: 200
+  entry_ma_period: 50
+  atr_period: 20
+entry_rules:
+  price_above_ma: 200
+  pullback_to_ma: 50
+stop_rules:
+  method: atr_multiple
+  atr_multiple: 2.0
+exit_rules:
+  primary_target_r: 3.0
+  trailing:
+    method: atr
+    atr_multiple: 1.5
+    activate_after_r: 2.0
