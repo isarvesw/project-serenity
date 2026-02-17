@@ -1,0 +1,24 @@
+name: mean_reversion
+enabled: true
+universe: swing_universe
+instrument_mode: stocks_only
+parameters:
+  rsi_period: 14          # RSI period
+  rsi_oversold: 30.0      # RSI threshold for oversold condition
+  bb_period: 20           # Bollinger Band period
+  bb_std: 2.0             # Bollinger Band std deviations
+  trend_ma_period: 200    # 200-day MA for long-term trend filter
+  atr_period: 14          # ATR for stop sizing
+entry_rules:
+  rsi_oversold: rsi_below_30
+  bb_filter: price_below_lower_band
+  trend_filter: price_above_200ma
+stop_rules:
+  method: atr_multiple
+  atr_multiple: 1.0       # Tighter stop than trend strategies (1 ATR)
+exit_rules:
+  primary_target_r: 1.5   # Quick 1.5R target (faster than trend strategies)
+  trailing:
+    method: atr
+    atr_multiple: 0.5     # Trail to breakeven
+    activate_after_r: 0.5 # Start trailing after 0.5R profit

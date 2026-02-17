@@ -10,7 +10,7 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 # Add src to path so we can import serenity
@@ -26,6 +26,7 @@ from serenity.data.storage import DataStore
 from serenity.data.serving import DataService
 from serenity.risk.engine import RiskEngine
 from serenity.strategy.breakout import Breakout
+from serenity.strategy.mean_reversion import MeanReversion
 from serenity.strategy.swing_trend import SwingTrend
 
 # Registry mapping config names to strategy classes.
@@ -38,6 +39,7 @@ STRATEGY_CLASSES = {
     "breakout_relaxed": Breakout,
     "breakout_no_adx": Breakout,
     "breakout_minimal": Breakout,
+    "mean_reversion": MeanReversion,
 }
 
 
@@ -227,10 +229,18 @@ def main() -> int:
     store = DataStore(clean_dir=paths.clean_dir, db_path=paths.db_path)
     data_service = DataService(provider=provider, store=store)
 
-    # Ingest data if requested
+    # Ingest data if requested.
+    # Extend the ingest start date to cover the lookback buffer so indicators
+    # have sufficient history on the first day of the backtest.
+    max_lookback = max(s.required_lookback_days for s in strategies)
+    lookback_buffer_days = int(max_lookback * 1.5)  # calendar-day conversion
+    data_start = start_date - timedelta(days=lookback_buffer_days)
     if args.ingest:
-        logger.info("Ingesting data...")
-        results = data_service.ingest_multiple(args.symbols, start_date, end_date)
+        logger.info(
+            f"Ingesting data from {data_start} to {end_date} "
+            f"(includes {max_lookback}-bar lookback buffer)..."
+        )
+        results = data_service.ingest_multiple(args.symbols, data_start, end_date)
         success_count = sum(1 for v in results.values() if v)
         logger.info(f"Ingestion complete: {success_count}/{len(args.symbols)} succeeded")
     else:
@@ -246,9 +256,12 @@ def main() -> int:
             logger.error("No symbols with data available. Run with --ingest.")
             return 1
 
-    # Load market data
-    logger.info(f"Loading data for {len(args.symbols)} symbols...")
-    data = data_service.get_multi_bars(args.symbols, start_date, end_date)
+    # Load market data with lookback buffer for indicator warm-up.
+    logger.info(
+        f"Loading data for {len(args.symbols)} symbols "
+        f"(with {max_lookback} bar lookback from {data_start})..."
+    )
+    data = data_service.get_multi_bars(args.symbols, data_start, end_date)
 
     if not data:
         logger.error("No data loaded. Cannot run backtest.")

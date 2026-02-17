@@ -1,12 +1,13 @@
 # Serenity Project Overview
 
-**Last Updated:** 2026-02-16 01:42
+**Last Updated:** 2026-02-17 01:00
 
 ---
 
 ## Quick Links
 
-- **Latest Status:** [2026-02-16-1045-session2-breakout-implementation](checkpoints/2026-02-16-1045-session2-breakout-implementation.md) ⚠️ **BREAKOUT STRATEGY IMPLEMENTED - TUNING ISSUE DISCOVERED**
+- **Latest Status:** [2026-02-17-0100-session3-mean-reversion](checkpoints/2026-02-17-0100-session3-mean-reversion.md) ✅ **MEAN REVERSION IMPLEMENTED - 303 TESTS**
+- **Previous:** [2026-02-16-1045-session2-breakout-implementation](checkpoints/2026-02-16-1045-session2-breakout-implementation.md) ⚠️ **BREAKOUT STRATEGY IMPLEMENTED - TUNING ISSUE DISCOVERED**
 - **Multi-Strategy Plan:** [plans/03-multi-strategy-plan.md](plans/03-multi-strategy-plan.md) 📋 **SESSIONS 2-8 ROADMAP**
 - **Session 1 Results:** [2026-02-16-first-backtest-findings](checkpoints/2026-02-16-first-backtest-findings.md) 📊 **FIRST BACKTEST COMPLETE**
 - **Market Regime Analysis:** [2026-02-16-market-regime-analysis](checkpoints/2026-02-16-market-regime-analysis.md) 🎯 **STRATEGY BEHAVIOR ACROSS 5 PERIODS**
@@ -92,6 +93,24 @@
 - 2023 generated 20 trades (20% win rate, -5% return)
 - 2020-2021, 2024 generated 0 trades (strong trends, no pullbacks)
 - 2022 generated 3 trades (bear market, all losers)
+
+---
+
+**Session 3: Mean Reversion Strategy** ✅ **COMPLETE**
+
+**Completed:**
+- ✅ Mean Reversion strategy (`mean_reversion.py`): RSI < 30 + below BB + above 200MA
+- ✅ 23 tests (96% coverage), all passing
+- ✅ Registered in backtest runner (STRATEGY_CLASSES)
+- ✅ Fixed backtest runner: data loaded with lookback buffer (max_lookback × 1.5 calendar days)
+- ✅ Walk-forward tests (from Session 2): 30 tests, 100% coverage
+- ✅ Total: 303 tests passing
+
+**Key Findings:**
+- MeanReversion fires only in extreme oversold conditions — very rare in smooth bull markets
+- Needs broad universe (500+ stocks) to generate regular signals; 5 mega-cap symbols insufficient
+- 200MA filter correctly rejects bear-market signals (avoiding falling knives)
+- Backtest lookback buffer fix ensures indicators have sufficient history
 
 ---
 
