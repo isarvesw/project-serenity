@@ -1,20 +1,27 @@
 name: breakout
-enabled: false
+enabled: true
 universe: swing_universe
 instrument_mode: stocks_only
 parameters:
-  lookback_period: 20
-  volume_surge_multiplier: 1.5
-  atr_period: 14
+  breakout_period: 20      # 20-day high/low for breakout detection
+  trend_ma_period: 50      # 50-day MA trend filter
+  volume_period: 20        # 20-day average volume calculation
+  volume_multiple: 1.5     # Volume must be 1.5x average
+  atr_period: 14          # ATR for stops
+  adx_period: 14          # ADX for trend strength
+  adx_threshold: 25.0     # ADX must exceed 25 (strong trend)
 entry_rules:
-  breakout_above: high_20
-  volume_confirmation: true
+  breakout: 20_day_high
+  volume_confirmation: 1.5x_average
+  trend_filter: price_above_50ma
+  strength_filter: adx_above_25
 stop_rules:
   method: atr_multiple
-  atr_multiple: 1.5
+  atr_multiple: 1.5       # 1.5 ATR stop (wider than SwingTrend)
+  swing_stop: 20_day_low  # Also use 20-day low, take closer stop
 exit_rules:
-  primary_target_r: 2.0
+  primary_target_r: 3.0   # 3R target (higher than SwingTrend's 2.5R)
   trailing:
     method: atr
-    atr_multiple: 1.0
-    activate_after_r: 1.5
+    atr_multiple: 2.0     # Trail by 2 ATR below highest high
+    activate_after_r: 2.0 # Start trailing after 2R profit

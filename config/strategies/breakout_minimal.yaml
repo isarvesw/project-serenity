@@ -1,0 +1,27 @@
+name: breakout_minimal
+enabled: false
+universe: swing_universe
+instrument_mode: stocks_only
+parameters:
+  breakout_period: 20      # 20-day high/low for breakout detection
+  trend_ma_period: 50      # 50-day MA trend filter
+  volume_period: 20        # 20-day average volume calculation
+  volume_multiple: 0.5     # DISABLED: very low threshold (was 1.2)
+  atr_period: 14          # ATR for stops
+  adx_period: 14          # ADX for trend strength
+  adx_threshold: 0.0      # DISABLED: no ADX filter
+entry_rules:
+  breakout: 20_day_high
+  volume_confirmation: disabled  # NO volume requirement
+  trend_filter: price_above_50ma  # Only real filter
+  strength_filter: disabled  # NO ADX requirement
+stop_rules:
+  method: atr_multiple
+  atr_multiple: 1.5       # 1.5 ATR stop
+  swing_stop: 20_day_low  # Also use 20-day low, take closer stop
+exit_rules:
+  primary_target_r: 3.0   # 3R target
+  trailing:
+    method: atr
+    atr_multiple: 2.0     # Trail by 2 ATR below highest high
+    activate_after_r: 2.0 # Start trailing after 2R profit

@@ -1,5 +1,5 @@
 name: swing_trend_relaxed
-enabled: true
+enabled: false
 universe: swing_universe
 instrument_mode: stocks_only
 parameters:

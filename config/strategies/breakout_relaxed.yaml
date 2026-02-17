@@ -1,0 +1,27 @@
+name: breakout_relaxed
+enabled: false
+universe: swing_universe
+instrument_mode: stocks_only
+parameters:
+  breakout_period: 20      # 20-day high/low for breakout detection
+  trend_ma_period: 50      # 50-day MA trend filter
+  volume_period: 20        # 20-day average volume calculation
+  volume_multiple: 1.2     # Relaxed: 1.2x average (was 1.5x)
+  atr_period: 14          # ATR for stops
+  adx_period: 14          # ADX for trend strength
+  adx_threshold: 20.0     # Relaxed: ADX > 20 (was 25)
+entry_rules:
+  breakout: 20_day_high
+  volume_confirmation: 1.2x_average  # Relaxed
+  trend_filter: price_above_50ma
+  strength_filter: adx_above_20      # Relaxed
+stop_rules:
+  method: atr_multiple
+  atr_multiple: 1.5       # 1.5 ATR stop (wider than SwingTrend)
+  swing_stop: 20_day_low  # Also use 20-day low, take closer stop
+exit_rules:
+  primary_target_r: 3.0   # 3R target (higher than SwingTrend's 2.5R)
+  trailing:
+    method: atr
+    atr_multiple: 2.0     # Trail by 2 ATR below highest high
+    activate_after_r: 2.0 # Start trailing after 2R profit

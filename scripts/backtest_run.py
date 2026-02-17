@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Run a backtest for Serenity trading system.
 
-Default behavior (no args): Smoke test with 5 stocks, 1 year.
+Default behavior (no args): Run all enabled strategies, 1 year.
+Pass --strategy <name> to run a single specific strategy.
 """
 
 from __future__ import annotations
@@ -24,8 +25,20 @@ from serenity.data.providers.yfinance_provider import YFinanceProvider
 from serenity.data.storage import DataStore
 from serenity.data.serving import DataService
 from serenity.risk.engine import RiskEngine
-from serenity.strategy.registry import StrategyRegistry
+from serenity.strategy.breakout import Breakout
 from serenity.strategy.swing_trend import SwingTrend
+
+# Registry mapping config names to strategy classes.
+# Add new strategies here as they are implemented.
+STRATEGY_CLASSES = {
+    "swing_trend": SwingTrend,
+    "swing_trend_relaxed": SwingTrend,
+    "swing_trend_test": SwingTrend,
+    "breakout": Breakout,
+    "breakout_relaxed": Breakout,
+    "breakout_no_adx": Breakout,
+    "breakout_minimal": Breakout,
+}
 
 
 def setup_logging(level: str = "INFO") -> None:
@@ -47,8 +60,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--strategy",
         type=str,
-        default="swing_trend",
-        help="Strategy to backtest (must be enabled in config)",
+        default=None,
+        help=(
+            "Single strategy to backtest (must be enabled in config). "
+            "If omitted, all enabled strategies run simultaneously."
+        ),
     )
 
     parser.add_argument(
@@ -109,11 +125,64 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def resolve_strategies(args, config, logger) -> list | None:
+    """
+    Resolve which strategy instances to run.
+
+    If --strategy is given, run only that one.
+    Otherwise, run all enabled strategies that have an implementation.
+
+    Returns list of instantiated strategy objects, or None on error.
+    """
+    if args.strategy is not None:
+        # Single-strategy mode (backward compatible)
+        name = args.strategy
+        if name not in config.strategies:
+            logger.error(f"Strategy '{name}' not found in config")
+            logger.info(f"Available: {list(config.strategies.keys())}")
+            return None
+
+        strategy_cfg = config.strategies[name]
+        if not strategy_cfg.enabled:
+            logger.error(f"Strategy '{name}' is disabled in config")
+            return None
+
+        cls = STRATEGY_CLASSES.get(name)
+        if cls is None:
+            logger.error(f"Strategy '{name}' has no implementation registered in STRATEGY_CLASSES")
+            return None
+
+        logger.info(f"Running single strategy: {name}")
+        return [cls(strategy_cfg)]
+
+    # Multi-strategy mode: run all enabled strategies with known implementations
+    instances = []
+    skipped = []
+    for name, strategy_cfg in sorted(config.strategies.items()):
+        if not strategy_cfg.enabled:
+            continue
+        cls = STRATEGY_CLASSES.get(name)
+        if cls is None:
+            skipped.append(name)
+            continue
+        instances.append(cls(strategy_cfg))
+
+    if skipped:
+        logger.warning(f"Skipped strategies (no implementation): {skipped}")
+
+    if not instances:
+        logger.error("No enabled strategies with implementations found")
+        return None
+
+    names = [s.name() for s in instances]
+    logger.info(f"Running {len(instances)} strategies: {names}")
+    return instances
+
+
 def main() -> int:
     """Main entry point for backtest runner."""
     args = parse_args()
 
-    # Setup logging
     setup_logging()
     logger = logging.getLogger(__name__)
 
@@ -125,10 +194,11 @@ def main() -> int:
         logger.error(f"Invalid date format: {e}")
         return 1
 
+    mode = args.strategy if args.strategy else "all enabled"
     logger.info("=" * 60)
     logger.info("SERENITY BACKTEST RUNNER")
     logger.info("=" * 60)
-    logger.info(f"Strategy: {args.strategy}")
+    logger.info(f"Strategy: {mode}")
     logger.info(f"Symbols: {args.symbols}")
     logger.info(f"Date Range: {start_date} to {end_date}")
     logger.info(f"Config Dir: {args.config_dir}")
@@ -142,15 +212,10 @@ def main() -> int:
         logger.error(f"Failed to load config: {e}")
         return 1
 
-    # Verify strategy exists and is enabled
-    if args.strategy not in config.strategies:
-        logger.error(f"Strategy '{args.strategy}' not found in config")
-        logger.info(f"Available strategies: {list(config.strategies.keys())}")
-        return 1
-
-    strategy_config = config.strategies[args.strategy]
-    if not strategy_config.enabled:
-        logger.error(f"Strategy '{args.strategy}' is disabled in config")
+    # Resolve strategies
+    logger.info("Resolving strategies...")
+    strategies = resolve_strategies(args, config, logger)
+    if strategies is None:
         return 1
 
     # Initialize data layer
@@ -162,14 +227,13 @@ def main() -> int:
     store = DataStore(clean_dir=paths.clean_dir, db_path=paths.db_path)
     data_service = DataService(provider=provider, store=store)
 
-    # Ingest data if requested or if symbols are missing
+    # Ingest data if requested
     if args.ingest:
         logger.info("Ingesting data...")
         results = data_service.ingest_multiple(args.symbols, start_date, end_date)
         success_count = sum(1 for v in results.values() if v)
         logger.info(f"Ingestion complete: {success_count}/{len(args.symbols)} succeeded")
     else:
-        # Check which symbols are available
         available = data_service.available_symbols()
         missing = [s for s in args.symbols if s not in available]
         if missing:
@@ -192,29 +256,15 @@ def main() -> int:
 
     logger.info(f"Loaded {len(data)} symbols")
 
-    # Initialize strategy
-    logger.info(f"Initializing strategy: {args.strategy}...")
-    strategy_instance = None
-
-    if args.strategy in ["swing_trend", "swing_trend_test"]:
-        strategy_instance = SwingTrend(strategy_config)
-    else:
-        logger.error(f"Strategy '{args.strategy}' not implemented yet")
-        return 1
-
-    registry = StrategyRegistry()
-    registry.register(strategy_instance)
-
-    # Initialize risk engine
+    # Initialize engines
     logger.info("Initializing risk engine...")
     initial_equity = config.settings.account.initial_equity
     risk_engine = RiskEngine(config.risk, initial_equity)
 
-    # Initialize backtest engine
     logger.info("Initializing backtest engine...")
     fill_simulator = FillSimulator(config.backtest.slippage, config.backtest.commissions)
     backtest_engine = BacktestEngine(
-        strategies=[strategy_instance],
+        strategies=strategies,
         risk_engine=risk_engine,
         fill_simulator=fill_simulator,
         initial_equity=initial_equity,
