@@ -64,11 +64,12 @@ class BacktestEngine:
         self._simulator = fill_simulator
         self._initial_equity = initial_equity
 
-        # Index trailing configs by strategy name for fast lookup in _check_exits
+        # Index trailing configs by strategy name for fast lookup in _check_exits.
+        # Only included if use_trailing_stop is True in the strategy config.
         self._trailing_configs: dict[str, TrailingConfig] = {}
         for s in strategies:
             cfg = getattr(s, "_config", None)
-            if cfg and hasattr(cfg, "exit_rules"):
+            if cfg and hasattr(cfg, "exit_rules") and cfg.exit_rules.use_trailing_stop:
                 self._trailing_configs[s.name()] = cfg.exit_rules.trailing
 
     def run(

@@ -43,6 +43,8 @@ stop_rules:
 
 # Exit rules
 exit_rules:
-  primary_target_r: 2.5      # 2.5R target
-  use_trailing_stop: false   # No trailing in minimal variant
-  max_hold_days: 15          # Time-based exit after 15 days
+  primary_target_r: 2.5      # 2.5R initial target (becomes trailing activation trigger)
+  use_trailing_stop: true
+  trailing:
+    atr_multiple: 2.0        # Trail at 2×ATR below bar high (looser than default 1.0)
+    activate_after_r: 2.5    # Activate when price hits 2.5R target

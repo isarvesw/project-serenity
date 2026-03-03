@@ -107,6 +107,7 @@ class StopRulesConfig(BaseModel):
 
 class ExitRulesConfig(BaseModel):
     primary_target_r: float = 2.5
+    use_trailing_stop: bool = True
     trailing: TrailingConfig = TrailingConfig()
 
 
