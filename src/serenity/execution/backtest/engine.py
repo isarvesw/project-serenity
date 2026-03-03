@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import logging
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 
+import numpy as np
 import pandas as pd
 
 from serenity.execution.backtest.metrics import MetricsCalculator, PerformanceMetrics
 from serenity.execution.backtest.simulator import FillResult, FillSimulator
-from serenity.config.models import BacktestConfig, RiskConfig
+from serenity.config.models import BacktestConfig, RiskConfig, TrailingConfig
 from serenity.core.enums import Direction, ExitReason, OrderType, PositionStatus
 from serenity.core.models import Order, Position, Signal, Trade
 from serenity.core.time_utils import get_trading_days
@@ -62,6 +63,13 @@ class BacktestEngine:
         self._risk_engine = risk_engine
         self._simulator = fill_simulator
         self._initial_equity = initial_equity
+
+        # Index trailing configs by strategy name for fast lookup in _check_exits
+        self._trailing_configs: dict[str, TrailingConfig] = {}
+        for s in strategies:
+            cfg = getattr(s, "_config", None)
+            if cfg and hasattr(cfg, "exit_rules"):
+                self._trailing_configs[s.name()] = cfg.exit_rules.trailing
 
     def run(
         self,
@@ -162,8 +170,16 @@ class BacktestEngine:
         data_by_date: dict[str, dict[date, pd.Series]],
         current_date: date,
     ) -> None:
-        """Check stop, target, and trailing stop exits."""
+        """Check stop, target, and trailing stop exits.
+
+        Two-phase exit logic:
+          Phase 1 (fixed): fixed stop below entry, fixed target above.
+          Phase 2 (trailing): activated when price crosses activate_after_r.
+            The target becomes a trigger — position stays open and trails
+            until the moving stop is hit.
+        """
         to_close: list[tuple[str, ExitReason, float]] = []
+        to_update: list[tuple[str, float]] = []  # (pos_id, new_current_stop)
 
         for pos_id, position in portfolio.open_positions.items():
             symbol_data = data_by_date.get(position.symbol, {})
@@ -173,29 +189,59 @@ class BacktestEngine:
 
             low = float(bar["low"])
             high = float(bar["high"])
-            close = float(bar["close"])
+            effective_stop = position.current_stop if position.current_stop is not None else position.stop_price
+            trailing_active = (
+                position.current_stop is not None
+                and position.current_stop > position.stop_price
+            )
 
             if position.direction == Direction.LONG:
-                # Stop hit
-                effective_stop = position.current_stop or position.stop_price
-                if low <= effective_stop:
-                    to_close.append((pos_id, ExitReason.STOP_HIT, effective_stop))
-                    continue
+                if trailing_active:
+                    # Phase 2: update trailing stop, check if hit
+                    trailing_cfg = self._trailing_configs.get(position.strategy)
+                    atr = self._compute_atr(symbol_data, current_date)
+                    atr_mult = trailing_cfg.atr_multiple if trailing_cfg else 1.0
+                    new_stop = high - atr_mult * atr if atr > 0 else effective_stop
+                    new_stop = max(new_stop, effective_stop)  # only ratchet up
 
-                # Target hit
-                if position.target_price and high >= position.target_price:
-                    to_close.append((pos_id, ExitReason.TARGET_HIT, position.target_price))
-                    continue
+                    if low <= new_stop:
+                        to_close.append((pos_id, ExitReason.TRAILING_STOP, new_stop))
+                    else:
+                        to_update.append((pos_id, new_stop))
+                else:
+                    # Phase 1: fixed stop and target
+                    if low <= effective_stop:
+                        to_close.append((pos_id, ExitReason.STOP_HIT, effective_stop))
+                        continue
+
+                    if position.target_price and high >= position.target_price:
+                        trailing_cfg = self._trailing_configs.get(position.strategy)
+                        if trailing_cfg:
+                            # Activate trailing — target is a trigger, not a close
+                            atr = self._compute_atr(symbol_data, current_date)
+                            init_stop = high - trailing_cfg.atr_multiple * atr if atr > 0 else effective_stop
+                            init_stop = max(init_stop, effective_stop)
+                            to_update.append((pos_id, init_stop))
+                            logger.debug(
+                                "Trailing activated [%s %s]: stop %.2f → %.2f",
+                                position.strategy, position.symbol, effective_stop, init_stop,
+                            )
+                        else:
+                            to_close.append((pos_id, ExitReason.TARGET_HIT, position.target_price))
             else:
-                # Short positions
-                effective_stop = position.current_stop or position.stop_price
+                # Short positions (trailing not yet implemented for shorts)
                 if high >= effective_stop:
                     to_close.append((pos_id, ExitReason.STOP_HIT, effective_stop))
                     continue
-
                 if position.target_price and low <= position.target_price:
                     to_close.append((pos_id, ExitReason.TARGET_HIT, position.target_price))
-                    continue
+
+        # Apply stop updates first (before closes, in case same position appears in both)
+        closed_ids = {pos_id for pos_id, _, _ in to_close}
+        for pos_id, new_stop in to_update:
+            if pos_id not in closed_ids and pos_id in portfolio.open_positions:
+                old = portfolio.open_positions[pos_id]
+                portfolio.open_positions[pos_id] = replace(old, current_stop=new_stop)
 
         # Process exits
         for pos_id, exit_reason, exit_price in to_close:
@@ -314,6 +360,25 @@ class BacktestEngine:
                 # Use entry price if no bar available
                 total += position.shares * position.entry_price
         return total
+
+    def _compute_atr(
+        self,
+        symbol_data: dict[date, pd.Series],
+        as_of_date: date,
+        period: int = 14,
+    ) -> float:
+        """Compute Average True Range from recent bars up to as_of_date."""
+        dates = sorted(d for d in symbol_data if d <= as_of_date)
+        if len(dates) < 2:
+            return 0.0
+        recent = dates[-(period + 1):]
+        true_ranges = []
+        for i in range(1, len(recent)):
+            curr = symbol_data[recent[i]]
+            prev = symbol_data[recent[i - 1]]
+            h, l, pc = float(curr["high"]), float(curr["low"]), float(prev["close"])
+            true_ranges.append(max(h - l, abs(h - pc), abs(l - pc)))
+        return float(np.mean(true_ranges)) if true_ranges else 0.0
 
     def _get_data_slice(
         self, data: dict[str, pd.DataFrame], as_of_date: date
