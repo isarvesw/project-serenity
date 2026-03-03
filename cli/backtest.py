@@ -109,7 +109,8 @@ def parse_args() -> argparse.Namespace:
         "--results-dir",
         type=str,
         default="data/results",
-        help="Directory to save backtest results and charts",
+        help="Base directory for results. Each run is saved to "
+             "data/results/<strategy>/YYYYMMDD-HHMM_<start>_<end>/",
     )
 
     parser.add_argument(
@@ -347,6 +348,19 @@ def main() -> int:
         initial_equity=initial_equity,
     )
 
+    # Create results directory before run so it exists even if the run crashes.
+    #   <base>/<strategy>/YYYYMMDD_HHMMSS            ← in-progress
+    #   <base>/<strategy>/YYYYMMDD_HHMMSS-HHMMSS     ← completed
+    #   <base>/<strategy>/YYYYMMDD_HHMMSS-error      ← failed
+    from datetime import datetime as _dt
+    strategy_label = args.strategy or "all"
+    run_start = _dt.now()
+    results_dir = (
+        Path(args.results_dir) / strategy_label / run_start.strftime("%Y%m%d_%H%M%S")
+    )
+    results_dir.mkdir(parents=True, exist_ok=True)
+    logger.info(f"Results directory: {results_dir}")
+
     # Run backtest
     logger.info("")
     logger.info("=" * 60)
@@ -357,7 +371,15 @@ def main() -> int:
         result = backtest_engine.run(data, start_date, end_date, vix_data=vix_data)
     except Exception as e:
         logger.exception("Backtest failed with error:")
+        error_dir = results_dir.parent / f"{run_start.strftime('%Y%m%d_%H%M%S')}-error"
+        try:
+            results_dir.rename(error_dir)
+            logger.info(f"Results directory (failed): {error_dir}")
+        except Exception:
+            pass
         return 1
+
+    run_end = _dt.now()
 
     # Print results
     logger.info("")
@@ -368,9 +390,17 @@ def main() -> int:
     print(format_metrics_report(result))
     print()
 
-    # Save charts
-    results_dir = Path(args.results_dir)
-    results_dir.mkdir(parents=True, exist_ok=True)
+    # Always save trades + equity curve CSVs for downstream analysis / trade viz
+    trades_df = result.trades_to_dataframe()
+    if not trades_df.empty:
+        trades_csv = results_dir / "trades.csv"
+        trades_df.to_csv(trades_csv, index=False)
+        logger.info(f"Trades saved: {trades_csv} ({len(trades_df)} rows)")
+
+    if not result.equity_curve.empty:
+        eq_csv = results_dir / "equity_curve.csv"
+        result.equity_curve.to_csv(eq_csv, index=False)
+        logger.info(f"Equity curve saved: {eq_csv}")
 
     logger.info(f"Saving charts to {results_dir}...")
     try:
@@ -383,9 +413,20 @@ def main() -> int:
         logger.info(f"  - {results_dir / 'equity_curve.png'}")
         logger.info(f"  - {results_dir / 'drawdown.png'}")
         logger.info(f"  - {results_dir / 'r_distribution.png'}")
+        logger.info(f"  - {results_dir / 'report.pdf'}")
     except Exception as e:
         logger.error(f"Failed to save charts: {e}")
         return 1
+
+    # Rename directory to include end time now that all files are written.
+    final_name = f"{run_start.strftime('%Y%m%d_%H%M%S')}-{run_end.strftime('%H%M%S')}"
+    final_dir = results_dir.parent / final_name
+    try:
+        results_dir.rename(final_dir)
+        results_dir = final_dir
+        logger.info(f"Results directory finalized: {results_dir}")
+    except Exception as e:
+        logger.warning(f"Could not rename results directory: {e}")
 
     logger.info("")
     logger.info("✓ Backtest complete!")
