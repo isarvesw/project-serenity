@@ -37,12 +37,29 @@ No strategy goes live without passing every stage of this pipeline. There are no
 | Max Drawdown | < 25% |
 | Trade Count | > 100 trades |
 | Regime Performance | Positive expectancy in at least 2 of 3 regimes |
+| **Parameter Stability** | **Flat performance plateau, not sharp peak** |
 
 **Move on when:** Expectancy clearly positive, no extreme parameter fragility, drawdown tolerable, logic makes market sense.
 
 **Fail = archive the strategy.** Do not tweak until it passes. If the core hypothesis is wrong, adding filters won't fix it.
 
 **Anti-curve-fitting rule:** If you're still tuning after 8 weeks, you're probably curve-fitting. Simplify or discard.
+
+### Parameter Robustness Testing
+
+**The real danger:** Over-tuning entry sensitivity.
+
+Example: Testing 3 vs 4 vs 5 red candles for pullback entry, and picking the one that worked best in 2013-2018. If performance drops sharply when moving from 4 to 5 candles, the strategy is fragile.
+
+**What you want:** Flat performance plateau across parameter ranges, not a sharp peak.
+
+**How to test:**
+- Vary each parameter across a reasonable range (e.g., MA length 40-60, pullback depth 3-8%)
+- Plot expectancy vs parameter value
+- Look for broad plateaus where performance is stable
+- Avoid strategies that have narrow "sweet spots" surrounded by poor performance
+
+**Robustness > maximum CAGR.** If 2R target gives 18% CAGR with stable metrics and 2.3R gives 20% CAGR but fragile sensitivity and higher volatility, choose 2R.
 
 ---
 
@@ -69,6 +86,8 @@ No strategy goes live without passing every stage of this pipeline. There are no
 - Parameters are relatively stable across windows (no wild swings).
 
 **Purpose:** This gate catches overfitting. A strategy that performs brilliantly in backtest but collapses in walk-forward is curve-fit.
+
+Walk-forward answers: "Is this robust across regimes?" You are not optimizing during walk-forward -- you are checking fragility.
 
 **If walk-forward fails:** Simplify or discard. Do not add complexity to rescue a failing strategy.
 
@@ -265,3 +284,11 @@ Every quarter (starting from Q2), conduct a formal review:
 7. **Tooling & Cost Review:** Is the data/tool spend justified by the value delivered?
 
 **Output:** Written summary document stored in the system. Decisions documented and dated.
+
+---
+
+## Further Reading
+
+**See also:**
+- [ai-chats/deep-dives/timelines.md](../ai-chats/deep-dives/timelines.md) for detailed timeline discipline discussion and phase duration guidance
+- [ai-chats/deep-dives/backtest-boundaries.md](../ai-chats/deep-dives/backtest-boundaries.md) for what to test/tune during backtesting and walk-forward phases

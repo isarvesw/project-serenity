@@ -63,26 +63,29 @@ Swing trading generates short-term capital gains taxed at ordinary income rates.
 
 ---
 
-## GAP-04: Regime Filter Definition -- PARTIALLY RESOLVED
+## GAP-04: Regime Filter Definition -- RESOLVED
 
 **Severity:** High
-**Affects:** [03_STRATEGY_FRAMEWORK.md](03_STRATEGY_FRAMEWORK.md) (Defensive / Regime Awareness bucket)
+**Affects:** [03_STRATEGY_FRAMEWORK.md](03_STRATEGY_FRAMEWORK.md), [04_RISK_MANAGEMENT.md](04_RISK_MANAGEMENT.md)
 
-### What's been decided (see [chats/regime_discussion.md](chats/regime_discussion.md)):
-- **Architecture:** Regime-agnostic core strategies with a risk-adaptive overlay. The system does NOT switch between different strategy engines based on regime. Instead, it adjusts risk exposure (position size, stop width, entry rate) while keeping strategy logic unchanged.
-- **Philosophy:** Adapt risk, not logic. This aligns with Serenity's principles of simplicity, operational calm, and low overfitting risk.
-- **Response actions:** When the overlay triggers -- reduce position size, widen stops, reduce new entries.
-- **Scope:** The overlay is a global portfolio-level filter, not per-strategy.
+### Resolution (see [ai-chats/deep-dives/regime.md](../ai-chats/deep-dives/regime.md)):
 
-### What still needs to be defined:
-- [ ] **Concrete trigger signal(s).** What specific indicator(s) activate the risk overlay? Candidate approaches:
-  - **200-day SMA filter:** S&P 500 above 200 SMA = risk-on, below = risk-off
-  - **Market breadth:** % of stocks above their 50 DMA (e.g., >60% = healthy, <40% = caution, <25% = defensive)
-  - **VIX regime:** VIX < 20 = normal, 20-30 = elevated, >30 = crisis
-  - **Composite:** Combine 2-3 of the above into a simple scoring model
-- [ ] **Response tiers with specific numbers.** How much does sizing reduce at each level? (e.g., caution = -25%, defensive = -50%, crisis = halt new entries)
-- [ ] **Backtest the overlay's impact** on overall portfolio performance -- does it improve risk-adjusted returns or just reduce total returns?
-- [ ] **Transition rules.** How quickly does the overlay activate and deactivate? Immediate on signal, or phased over N days?
+- [x] **Architecture decision:** Regime-agnostic core strategies with a risk-adaptive overlay. The system does NOT switch between different strategy engines based on regime. Instead, it adjusts risk exposure (position size, heat cap) while keeping strategy logic unchanged.
+- [x] **Philosophy:** Adapt risk, not logic. This aligns with Serenity's principles of simplicity, operational calm, and low overfitting risk.
+- [x] **Implementation:** The volatility adjustment layer in the Risk Ladder (see [04_RISK_MANAGEMENT.md](04_RISK_MANAGEMENT.md)) provides regime awareness: when market volatility (ATR percentile or VIX percentile) > 80th percentile, reduce heat cap by 1R. No regime detection required, no strategy switching.
+- [x] **Recommendation:** Start with regime-agnostic core, add mild regime awareness through risk throttling (not strategy switching).
+
+### What's implemented:
+- Volatility-based heat reduction (see Risk Ladder in 04_RISK_MANAGEMENT.md)
+- Drawdown-based throttle (automatic R and heat reduction at -10%, -15% equity DD)
+- No explicit regime switching logic (by design)
+
+### Remaining optional enhancements (defer to Phase 2+):
+- [ ] More sophisticated regime indicators (market breadth, composite scoring)
+- [ ] Multi-tier response levels beyond current volatility filter
+- [ ] Backtest regime overlay impact vs. base system
+
+**Status:** Core architectural decision resolved. Current implementation sufficient for Stage 1. Advanced regime filters are Phase 2+ work.
 
 ---
 
@@ -134,27 +137,28 @@ The 15-25% CAGR target for the satellite sleeve is ambitious relative to base ra
 
 ---
 
-## GAP-08: Build Phase Psychology -- PARTIALLY RESOLVED
+## GAP-08: Build Phase Psychology -- RESOLVED
 
 **Severity:** Medium
 **Affects:** [01_PHILOSOPHY.md](01_PHILOSOPHY.md), [07_VALIDATION_DEPLOYMENT.md](07_VALIDATION_DEPLOYMENT.md)
 
-The roadmap requires 6-9 months of building before real money is deployed. This is correct but psychologically brutal. The Captain's Oath addresses discipline during trading but not during the build phase, where 90% of system builders quit.
+The roadmap requires 6-12 months of building and validation before real money is deployed. This is correct but psychologically brutal. The Captain's Oath addresses discipline during trading but not during the build phase, where 90% of system builders quit.
 
-### What's been decided:
-- **Agile, pipeline-driven build order.** Don't build all 9 modules upfront. Build what the next bottleneck demands. The validation pipeline dictates the sequence:
-  1. Data pipeline (can't do anything without clean data)
-  2. Backtest engine (can't validate strategies without it)
-  3. First strategy → backtest → iterate
-  4. Walk-forward framework (once 1-2 strategies show promise)
-  5. Paper trading system (only after 2-3 strategies pass walk-forward)
-  6. Risk engine, journal, dashboard (layered in as needed)
-- Each completed module produces visible, usable output (charts, metrics, trade logs) -- this provides continuous feedback and kills the "dead zone" feeling.
-- Modules like paper trading, execution layer, and dashboard are deferred until they're the actual bottleneck, not built speculatively.
+### Resolution (see [07_VALIDATION_DEPLOYMENT.md](07_VALIDATION_DEPLOYMENT.md) and [ai-chats/deep-dives/timelines.md](../ai-chats/deep-dives/timelines.md)):
 
-### Still to resolve:
-- [ ] Define intermediate milestones with concrete "done" criteria to mark progress
-- [ ] Consider a personal accountability mechanism (weekly build log, monthly review)
+- [x] **Agile, pipeline-driven build order.** Don't build all 9 modules upfront. Build what the next bottleneck demands. The validation pipeline dictates the sequence.
+- [x] **Q1-Q4 roadmap defined** with concrete deliverables and success criteria (see 07_VALIDATION_DEPLOYMENT.md).
+- [x] **Realistic timelines set:** 4-8 weeks per backtest phase, 1-3 months paper trading, 3-6 months small live capital. Total: 6-12 months to full confidence per strategy.
+- [x] **Anti-procrastination guidance:** If you're still tuning after 8 weeks, you're curve-fitting. If paper trading longer than 3 months without learning anything new, move to small live capital.
+- [x] **Each completed module produces visible output** (charts, metrics, trade logs) to maintain momentum.
+
+### Implemented:
+- Quarterly review process (see 07_VALIDATION_DEPLOYMENT.md)
+- 12-month roadmap with Q1-Q4 deliverables
+- Intermediate gates with pass/fail criteria
+- Clear time boundaries for each phase (prevents endless research)
+
+**Status:** Resolved. The thesis now has clear timelines, milestones, and anti-procrastination guardrails.
 
 ---
 

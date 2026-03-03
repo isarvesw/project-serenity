@@ -22,6 +22,30 @@ Each engine should have:
 
 If MA 50 works but MA 48 fails, the strategy is fragile. We want broad parameter plateaus, not fragile optima.
 
+### The Boundary Test (Anti-Mutation Principle)
+
+**Critical question:** "If I explain this strategy to someone in one sentence, does the sentence change after tuning?"
+
+If the sentence changes, you've built a different strategy -- not refined the original one.
+
+**Example:**
+- Original: "Buy pullbacks in established uptrends with 1R stop and 2R+ target."
+- After tuning: Still fits that sentence → Same strategy
+- After tuning: Requires new sentence → New strategy (archive and start fresh)
+
+**What's legitimate to tune:**
+- Structural filters (trend definition: 100MA vs 150MA, MA slope threshold)
+- Pullback definition (3-5 red candles vs 3-7, retracement depth ranges)
+- Exit mechanics within bounds (2R vs 2.5R target, trailing stop type)
+
+**What crosses the line:**
+- Switching from continuation to reversal logic
+- Changing timeframe significantly (daily → intraday)
+- Changing exit philosophy (fixed R → long-term MA exit only)
+- Adding regime-based signal switching
+
+**Tuning philosophy:** Tune for robustness, not maximum CAGR. If 2R gives 18% CAGR and 2.3R gives 20% CAGR but higher volatility and fragile sensitivity, choose 2R. Stability > optimization.
+
 ---
 
 ## Market Behaviors Covered
@@ -114,10 +138,23 @@ Trigger when:
 - Alternative: below recent swing low
 - No fixed percentage stops
 
-#### Exit Logic
+#### Exit Logic (Middle Ground Model)
 
-- Primary target: 2.5R
-- Then trail below higher low OR 1x ATR trailing stop
+**Step 1: Fixed Target at 2R**
+- When price reaches 2R: move stop to breakeven OR lock 1R profit (trailing stop to +1R)
+- Keep position whole (no scaling out)
+
+**Step 2: Let It Run With Soft Trail**
+- After 2R: trail using 20-day MA OR previous swing low
+- This provides:
+  - Predictable base payoff (2R floor)
+  - Occasional larger extensions (3R+)
+  - Controlled downside
+  - Moderate win rate (48-58%)
+
+**Why this works:** Pure 2R hard exit caps upside too tightly. Pure trailing drops win rate and increases variance. The middle ground gives predictable base returns with room for larger wins.
+
+**Important:** Never adjust target based on "market feels strong" or "this one looks big." Middle ground only works if consistent.
 
 #### Expected Profile
 
@@ -247,6 +284,22 @@ All regime-agnostic. No explicit regime detection required.
 - **Never move a stop loss further from entry** (i.e., never widen risk after entry).
 - **R-multiple tracking:** Every trade's outcome is recorded as a multiple of initial risk (R). See [04_RISK_MANAGEMENT.md](04_RISK_MANAGEMENT.md) for R definition.
 - **Maximum open positions:** Governed by portfolio heat cap (see [04_RISK_MANAGEMENT.md](04_RISK_MANAGEMENT.md)).
+
+### Win Rate vs Expectancy
+
+Win rate alone is meaningless without R-multiple context.
+
+**Example comparison:**
+- **System A:** 70% win rate, avg win 0.5R, avg loss 1R → Expectancy = 0.05R (barely profitable)
+- **System B:** 45% win rate, avg win 2.5R, avg loss 1R → Expectancy = 0.575R (strong)
+
+System B wins massively long-term but feels psychologically worse due to more frequent losses.
+
+**For sub-50% win rate to work:** Average win must be significantly larger than average loss. The exit-to-stop ratio must be >1, ideally >2.
+
+**Serenity target:** Don't optimize for win rate. Design for positive expectancy, controlled drawdown, and stable R-distribution. Win rate becomes an output, not a design goal.
+
+**Healthy range for pullback systems:** 48-58% win rate with 1.5-3R average wins.
 
 ---
 
@@ -417,6 +470,11 @@ For each strategy bucket, the development process follows:
 Strategies that do not survive steps 3-5 are archived, not forced into production.
 
 **Anti-curve-fitting rule:** If you're still tuning parameters after 8 weeks, you're probably curve-fitting. Simplify or discard.
+
+**See also:**
+- [ai-chats/deep-dives/backtest-boundaries.md](../ai-chats/deep-dives/backtest-boundaries.md) for detailed discussion on what constitutes legitimate tuning vs. strategy mutation
+- [ai-chats/deep-dives/strategies.md](../ai-chats/deep-dives/strategies.md) and [strategies-2.md](../ai-chats/deep-dives/strategies-2.md) for full engine specification discussions
+- [ai-chats/deep-dives/stop-exit-indicators.md](../ai-chats/deep-dives/stop-exit-indicators.md) for detailed exit logic design exploration
 
 ---
 

@@ -333,6 +333,16 @@ Based on risk tolerance assessment:
 
 If you engineer for 20% as normal, you'll occasionally hit 30%. That's how variance works.
 
+### Drawdown Tolerance: Three Dimensions
+
+When assessing drawdown tolerance, consider all three dimensions:
+
+1. **Depth:** How far does equity fall? (20% is tolerable for Serenity)
+2. **Duration:** How long does it stay down? (2 months manageable, 12-18 months psychologically harder)
+3. **Frequency:** How often does it happen? (Once every 5-7 years is normal, twice a year means system is broken)
+
+**The real test:** Not whether you can tolerate 20%, but whether you can tolerate being underwater at 15% for 8 months without tinkering.
+
 ---
 
 ## Stress Principle
@@ -344,6 +354,38 @@ When stress increases -- whether from drawdown, external life events, or market 
 3. **Review quarterly.** Decisions made under stress are almost always wrong.
 
 This is not optional guidance. It is embedded in the system's rules.
+
+### Investor Tolerance vs Trader Tolerance
+
+There is a critical distinction between long-term investor drawdown tolerance and systematic trader drawdown tolerance:
+
+**Investor drawdown (e.g., COVID 2020):**
+- Cause is visible (global pandemic, market crash)
+- Thesis remains intact (long-term equity growth belief)
+- Narrative is understandable
+- Recovery expectation is grounded in historical precedent
+- **Psychology:** Belief-backed volatility
+
+**Systematic trader drawdown:**
+- Cause may be unclear (why are my signals failing?)
+- **Psychology:** System doubt, execution doubt, "maybe this doesn't work anymore"
+- Self-doubt channels: strategy doubt, signal timing doubt, regime change worry
+- **The harder test:** Not a crash, but grindy underperformance for 12 months with no clear reason
+
+The real psychological test for Serenity is not a sharp 20% crash -- it's whether the operator can stay systematic during a slow 12-month underperformance period with no dramatic narrative.
+
+### Behavioral Response During Drawdown
+
+**Most common failure modes:**
+- Questioning signals mid-drawdown
+- Hesitating on new entries
+- Randomly tweaking rules
+- Reducing size without following the throttle protocol
+- Adding discretionary overrides
+
+**The system's advantage:** Automatic throttling removes the need for discretionary intervention. When you *know* the system automatically reduces risk during stress, you stop feeling the need to intervene manually.
+
+**Discipline preservation:** The throttle IS the intervention. No additional action required.
 
 ---
 
@@ -371,3 +413,11 @@ Recovery Protocol (gradual restoration, new highs required)
 Everything measurable. Everything bounded.
 
 Risk expands slowly. Risk contracts quickly. Exposure follows equity. Capital survives. Compounding continues.
+
+---
+
+## Further Reading
+
+**See also:**
+- [ai-chats/deep-dives/risk.md](../ai-chats/deep-dives/risk.md) for comprehensive deep dive on R framework, portfolio heat, drawdown throttle, and psychological aspects of risk tolerance
+- [ai-chats/deep-dives/regime.md](../ai-chats/deep-dives/regime.md) for the regime-agnostic vs regime-specialized architecture decision and rationale
