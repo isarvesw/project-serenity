@@ -5,8 +5,8 @@ from datetime import date
 from unittest.mock import Mock
 import pandas as pd
 
-from serenity.backtest.engine import BacktestEngine, PortfolioState
-from serenity.backtest.simulator import FillSimulator
+from serenity.execution.backtest.engine import BacktestEngine, PortfolioState
+from serenity.execution.backtest.simulator import FillSimulator
 from serenity.config.models import (
     RiskConfig,
     SlippageConfig,
@@ -16,8 +16,8 @@ from serenity.config.models import (
 )
 from serenity.core.enums import Direction, ExitReason, PositionStatus
 from serenity.core.models import Signal
-from serenity.risk.engine import RiskEngine
-from serenity.strategy.base import Strategy
+from serenity.domain.risk.engine import RiskEngine
+from serenity.domain.strategies.base import Strategy
 
 
 class MockStrategy(Strategy):

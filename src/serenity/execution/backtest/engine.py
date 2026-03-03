@@ -9,14 +9,14 @@ from datetime import date
 
 import pandas as pd
 
-from serenity.backtest.metrics import MetricsCalculator, PerformanceMetrics
-from serenity.backtest.simulator import FillResult, FillSimulator
+from serenity.execution.backtest.metrics import MetricsCalculator, PerformanceMetrics
+from serenity.execution.backtest.simulator import FillResult, FillSimulator
 from serenity.config.models import BacktestConfig, RiskConfig
 from serenity.core.enums import Direction, ExitReason, OrderType, PositionStatus
 from serenity.core.models import Order, Position, Signal, Trade
 from serenity.core.time_utils import get_trading_days
-from serenity.risk.engine import RiskEngine
-from serenity.strategy.base import Strategy
+from serenity.domain.risk.engine import RiskEngine
+from serenity.domain.strategies.base import Strategy
 
 logger = logging.getLogger(__name__)
 

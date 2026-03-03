@@ -7,7 +7,7 @@ import logging
 import pandas as pd
 
 from serenity.config.models import UniverseConfig
-from serenity.data.serving import DataService
+from serenity.platform.data.serving import DataService
 
 logger = logging.getLogger(__name__)
 

@@ -7,8 +7,8 @@ import pandas as pd
 import tempfile
 import shutil
 
-from serenity.backtest.engine import BacktestEngine
-from serenity.backtest.simulator import FillSimulator
+from serenity.execution.backtest.engine import BacktestEngine
+from serenity.execution.backtest.simulator import FillSimulator
 from serenity.config.loader import load_config
 from serenity.config.models import (
     RiskConfig,
@@ -22,8 +22,8 @@ from serenity.config.models import (
 )
 from serenity.core.enums import Direction
 from serenity.core.models import Signal
-from serenity.risk.engine import RiskEngine
-from serenity.strategy.base import Strategy
+from serenity.domain.risk.engine import RiskEngine
+from serenity.domain.strategies.base import Strategy
 
 
 class SimpleTestStrategy(Strategy):

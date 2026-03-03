@@ -8,7 +8,7 @@ import shutil
 import pandas as pd
 import sqlite3
 
-from serenity.data.storage import DataStore
+from serenity.platform.data.storage import DataStore
 
 
 def create_sample_bars(symbol: str = "TEST", num_bars: int = 10) -> pd.DataFrame:

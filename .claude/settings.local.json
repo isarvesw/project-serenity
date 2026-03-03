@@ -18,7 +18,17 @@
       "Bash(git add:*)",
       "Bash(git commit:*)",
       "Bash(git tag:*)",
-      "Bash(sqlite3:*)"
+      "Bash(sqlite3:*)",
+      "Bash(git mv:*)",
+      "Bash(python:*)",
+      "Bash(PYTHONPATH=src python3:*)",
+      "Bash(pytest:*)",
+      "Bash(/Users/isarvesw/Developer/git/project-serenity/.venv/bin/python -m pytest --tb=short -q)",
+      "Bash(conda info:*)",
+      "Bash(pip3 show:*)",
+      "Bash(ls:*)",
+      "Bash(cat:*)",
+      "Bash(git reset:*)"
     ]
   }
 }

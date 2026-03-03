@@ -9,7 +9,7 @@ from datetime import date, timedelta
 import pandas as pd
 import yfinance as yf
 
-from serenity.data.providers.base import DataProvider
+from serenity.platform.data.providers.base import DataProvider
 
 logger = logging.getLogger(__name__)
 

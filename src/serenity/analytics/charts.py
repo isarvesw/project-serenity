@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from serenity.backtest.engine import BacktestResult
+from serenity.execution.backtest.engine import BacktestResult
 
 
 def plot_backtest_results(

@@ -5,8 +5,8 @@ from datetime import date
 from unittest.mock import Mock, MagicMock
 import pandas as pd
 
-from serenity.data.serving import DataService
-from serenity.data.cleaning import QualityReport
+from serenity.platform.data.serving import DataService
+from serenity.platform.data.cleaning import QualityReport
 
 
 def create_sample_bars(symbol: str = "TEST", start_date: date = date(2023, 1, 1), num_bars: int = 10) -> pd.DataFrame:

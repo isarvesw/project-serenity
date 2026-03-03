@@ -16,7 +16,7 @@ from serenity.analytics.charts import (
     plot_r_distribution,
     plot_backtest_results,
 )
-from serenity.backtest.engine import BacktestResult, PerformanceMetrics
+from serenity.execution.backtest.engine import BacktestResult, PerformanceMetrics
 from serenity.core.models import Trade, Position
 from serenity.core.enums import Direction, ExitReason, PositionStatus
 

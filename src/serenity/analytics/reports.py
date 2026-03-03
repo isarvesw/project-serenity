@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from serenity.backtest.engine import BacktestResult
-from serenity.backtest.metrics import PerformanceMetrics
+from serenity.execution.backtest.engine import BacktestResult
+from serenity.execution.backtest.metrics import PerformanceMetrics
 
 
 def format_metrics_report(result: BacktestResult) -> str:
