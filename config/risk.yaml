@@ -27,10 +27,10 @@ volatility_adjustment:
   heat_reduction_r: 1.0
 kill_switches:
   negative_expectancy:
-    rolling_trades: 30
-    threshold_r: 0.0
+    rolling_trades: 40
+    threshold_r: -0.15
   max_drawdown:
     multiplier: 1.5
   low_profit_factor:
-    rolling_trades: 20
-    threshold: 1.1
+    rolling_trades: 40
+    threshold: 0.75

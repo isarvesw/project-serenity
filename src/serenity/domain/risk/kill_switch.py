@@ -9,10 +9,13 @@ See: thesis/04_RISK_MANAGEMENT.md
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 
 from serenity.config.models import KillSwitchesConfig
 from serenity.core.models import Trade
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -95,15 +98,18 @@ class KillSwitchMonitor:
         mean_r = sum(t.r_multiple for t in recent) / n
 
         if mean_r <= cfg.threshold_r:
-            return KillSwitchStatus(
-                triggered=True,
-                reason=(
-                    f"Negative expectancy: mean R-multiple of last "
-                    f"{n} trades is {mean_r:.3f} "
-                    f"(<= threshold {cfg.threshold_r})"
-                ),
-                strategy=strategy,
+            reason = (
+                f"Negative expectancy: mean R-multiple of last "
+                f"{n} trades is {mean_r:.3f} "
+                f"(<= threshold {cfg.threshold_r})"
             )
+            logger.warning("Kill switch TRIGGERED [%s]: %s", strategy or "all", reason)
+            return KillSwitchStatus(triggered=True, reason=reason, strategy=strategy)
+
+        logger.debug(
+            "Kill switch check [neg_expectancy]: mean_R=%.3f over %d trades (threshold %.2f) — OK",
+            mean_r, n, cfg.threshold_r,
+        )
         return KillSwitchStatus(triggered=False)
 
     def _check_max_drawdown(
@@ -121,15 +127,13 @@ class KillSwitchMonitor:
         threshold = cfg.multiplier * baseline
 
         if current_drawdown > threshold:
-            return KillSwitchStatus(
-                triggered=True,
-                reason=(
-                    f"Max drawdown exceeded: current {current_drawdown:.1%} "
-                    f"> threshold {threshold:.1%} "
-                    f"(multiplier={cfg.multiplier} x baseline={baseline:.0%})"
-                ),
-                strategy=strategy,
+            reason = (
+                f"Max drawdown exceeded: current {current_drawdown:.1%} "
+                f"> threshold {threshold:.1%} "
+                f"(multiplier={cfg.multiplier} x baseline={baseline:.0%})"
             )
+            logger.warning("Kill switch TRIGGERED [%s]: %s", strategy or "all", reason)
+            return KillSwitchStatus(triggered=True, reason=reason, strategy=strategy)
         return KillSwitchStatus(triggered=False)
 
     def _check_low_profit_factor(
@@ -160,12 +164,15 @@ class KillSwitchMonitor:
         profit_factor = gross_profit / abs(gross_loss)
 
         if profit_factor < cfg.threshold:
-            return KillSwitchStatus(
-                triggered=True,
-                reason=(
-                    f"Low profit factor: {profit_factor:.2f} over last "
-                    f"{n} trades (< threshold {cfg.threshold})"
-                ),
-                strategy=strategy,
+            reason = (
+                f"Low profit factor: {profit_factor:.2f} over last "
+                f"{n} trades (< threshold {cfg.threshold})"
             )
+            logger.warning("Kill switch TRIGGERED [%s]: %s", strategy or "all", reason)
+            return KillSwitchStatus(triggered=True, reason=reason, strategy=strategy)
+
+        logger.debug(
+            "Kill switch check [low_pf]: PF=%.2f over %d trades (threshold %.2f) — OK",
+            profit_factor, n, cfg.threshold,
+        )
         return KillSwitchStatus(triggered=False)

@@ -1434,6 +1434,38 @@ tests/risk/             # Tests stay here
 
 ---
 
+## D-029: Kill Switch Parameters — Wider Window, Lower Threshold for 28% WR Strategy
+**Date:** 2026-03-03
+**Status:** CONFIRMED
+**Context:** First full-universe backtest (466 symbols, 2022–2024) produced 80 trades on
+the baseline run. Adding trailing stops caused trades to drop to 32 — a ~60% reduction
+traced to the kill switch halting trading mid-backtest. Root cause: the `low_profit_factor`
+switch (rolling 20 trades, threshold 1.1) fires constantly on a strategy with true PF ≈ 1.0,
+because 20-trade PF variance is enormous at a 28% win rate.
+
+**Decision:** Tune kill switch params:
+- `negative_expectancy`: rolling_trades 30→40, threshold_r 0.0→-0.15
+- `low_profit_factor`: rolling_trades 20→40, threshold 1.1→0.75
+
+**Rationale:**
+- True PF of pullback_minimal ≈ 1.006 (0.287×2.5R / 0.713×1R). A 1.1 threshold is above
+  the strategy's expected PF — it was guaranteed to fire from normal variance, not failure.
+- 20-trade window: at 28.7% WR, SD of win rate ≈ 10.1% → PF can easily drop to 0.5 by
+  chance even when the strategy is working. 40 trades reduces this variance significantly.
+- threshold 0.75 is meaningfully below true PF (0.75 < 1.006) — only fires when something
+  is clearly wrong (e.g., WR drops to ~18% sustained over 40 trades).
+- threshold_r -0.15 allows cold streaks; only fires if mean R is persistently terrible.
+- max_drawdown switch unchanged (multiplier 1.5 → fires at 15% DD, still appropriate).
+
+**Alternative(s) considered:**
+- Disable low_profit_factor entirely — rejected, still want a PF-based circuit breaker
+- Further widen to 60 trades — possible but want to keep some sensitivity
+- Raise activate_after_r for trailing (reduces day trades but doesn't fix kill switch)
+
+**Trace:** `config/risk.yaml` → `kill_switches`, `src/serenity/domain/risk/kill_switch.py`
+
+---
+
 ## Template for New Decisions
 
 ```markdown
