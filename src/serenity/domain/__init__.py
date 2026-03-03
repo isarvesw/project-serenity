@@ -13,9 +13,9 @@ from serenity.domain.risk.engine import RiskEngine, RiskDecision
 from serenity.domain.risk.position_sizer import PositionSizer, SizingResult
 from serenity.domain.risk.exposure import ExposureTracker, ExposureState
 from serenity.domain.risk.kill_switch import KillSwitchMonitor, KillSwitchStatus
-from serenity.domain.signals.filters import SignalFilter
-from serenity.domain.signals.models import SignalPrioritizer, MarketContext
-from serenity.domain.universe.builder import UniverseBuilder, get_base_list
+from serenity.domain.signals.filters import SignalPipeline
+from serenity.domain.signals.models import MarketContext
+from serenity.domain.universe.builder import UniverseBuilder, get_base_list, load_universe_config
 
 __all__ = [
     # Strategies
@@ -31,10 +31,10 @@ __all__ = [
     "KillSwitchMonitor",
     "KillSwitchStatus",
     # Signals
-    "SignalFilter",
-    "SignalPrioritizer",
+    "SignalPipeline",
     "MarketContext",
     # Universe
     "UniverseBuilder",
     "get_base_list",
+    "load_universe_config",
 ]

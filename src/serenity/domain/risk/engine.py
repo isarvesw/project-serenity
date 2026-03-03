@@ -20,9 +20,9 @@ from dataclasses import dataclass
 
 from serenity.config.models import RiskConfig
 from serenity.core.models import Position, Signal, Trade
-from serenity.domain import ExposureTracker
-from serenity.domain import KillSwitchMonitor
-from serenity.domain import PositionSizer, SizingResult
+from serenity.domain.risk.exposure import ExposureTracker
+from serenity.domain.risk.kill_switch import KillSwitchMonitor
+from serenity.domain.risk.position_sizer import PositionSizer, SizingResult
 
 logger = logging.getLogger(__name__)
 
