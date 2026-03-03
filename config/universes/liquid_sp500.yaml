@@ -1,9 +1,9 @@
-# Liquid Universe - Foundation for All Strategies
+# Liquid S&P 500 Universe - Foundation for All Strategies
 #
 # This is the base universe that all strategy-specific universes inherit from.
 # Defines basic liquidity filters and global denylist.
 
-name: liquid_universe
+name: liquid_sp500
 refresh_frequency: monthly
 
 # Basic liquidity filters (apply to all strategies)

@@ -4,7 +4,7 @@
 
 name: pullback
 enabled: true
-universe: pullback_universe
+universe: liquid_sp500
 instrument_mode: stocks_only
 
 # Strategy parameters
