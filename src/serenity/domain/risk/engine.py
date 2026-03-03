@@ -16,7 +16,10 @@ See: thesis/04_RISK_MANAGEMENT.md
 from __future__ import annotations
 
 import logging
+from collections import deque
 from dataclasses import dataclass
+
+import numpy as np
 
 from serenity.config.models import RiskConfig
 from serenity.core.models import Position, Signal, Trade
@@ -54,6 +57,9 @@ class RiskEngine:
         self._exposure = ExposureTracker()
         self._kill_monitor = KillSwitchMonitor(config.kill_switches)
         self._trades: list[Trade] = []
+        # VIX rolling window for volatility adjustment (252-day trailing)
+        self._vix_window: deque[float] = deque(maxlen=252)
+        self._current_vix: float | None = None
 
     # ------------------------------------------------------------------
     # Public API
@@ -83,8 +89,21 @@ class RiskEngine:
         # Step 2: Drawdown throttle -- get effective R% and heat cap.
         effective_r, effective_heat_cap = self._get_throttle_level()
 
-        # Step 3: Volatility adjustment (Phase 1: no-op).
-        # Future: reduce heat cap when VIX > threshold percentile.
+        # Step 3: Volatility adjustment — reduce heat cap when VIX is elevated.
+        vol_cfg = self._config.volatility_adjustment
+        if (
+            vol_cfg.enabled
+            and self._current_vix is not None
+            and len(self._vix_window) >= 63  # min 1 quarter for a meaningful percentile
+        ):
+            vix_threshold = float(np.percentile(list(self._vix_window), vol_cfg.vix_percentile_threshold))
+            if self._current_vix > vix_threshold:
+                effective_heat_cap = max(0.0, effective_heat_cap - vol_cfg.heat_reduction_r)
+                logger.debug(
+                    "VIX adjustment: %.1f > %.0fth pct (%.1f) → heat cap reduced by %.1fR to %.1fR",
+                    self._current_vix, vol_cfg.vix_percentile_threshold, vix_threshold,
+                    vol_cfg.heat_reduction_r, effective_heat_cap,
+                )
 
         # Step 4: Cluster limits.
         state = self._exposure.get_state(self._equity)
@@ -176,6 +195,19 @@ class RiskEngine:
             shares=sizing.shares,
             risk_amount=sizing.risk_amount,
         )
+
+    def update_vix(self, vix: float) -> None:
+        """Record today's VIX close for volatility adjustment.
+
+        Called once per trading day by the backtest engine before evaluating
+        signals.  Maintains a 252-day rolling window used to compute the
+        percentile threshold in Step 3.
+
+        Args:
+            vix: VIX closing value for the current day.
+        """
+        self._current_vix = vix
+        self._vix_window.append(vix)
 
     def update_equity(self, equity: float) -> None:
         """Update current equity and track peak for drawdown calculation.

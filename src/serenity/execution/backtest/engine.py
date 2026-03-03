@@ -76,6 +76,7 @@ class BacktestEngine:
         data: dict[str, pd.DataFrame],
         start_date: date,
         end_date: date,
+        vix_data: pd.DataFrame | None = None,
     ) -> BacktestResult:
         """Run a complete backtest.
 
@@ -83,6 +84,9 @@ class BacktestEngine:
             data: {symbol: DataFrame} with OHLCV data.
             start_date: First date of backtest.
             end_date: Last date of backtest.
+            vix_data: Optional VIX DataFrame (columns: date, close). When
+                provided, the risk engine's update_vix() is called each day
+                so Step 3 (volatility adjustment) is active.
         """
         portfolio = PortfolioState(
             equity=self._initial_equity,
@@ -102,12 +106,23 @@ class BacktestEngine:
             indexed = {row["date"]: row for _, row in df.iterrows()}
             data_by_date[symbol] = indexed
 
+        # Pre-index VIX by date for fast daily lookup
+        vix_by_date: dict[date, float] = {}
+        if vix_data is not None and not vix_data.empty:
+            vix_df = vix_data.copy()
+            vix_df["date"] = pd.to_datetime(vix_df["date"]).dt.date
+            vix_by_date = {row["date"]: float(row["close"]) for _, row in vix_df.iterrows()}
+
         logger.info(
             f"Backtest: {start_date} to {end_date}, "
             f"{len(trading_days)} trading days, {len(data)} symbols"
         )
 
         for i, current_date in enumerate(trading_days):
+            # 0. Update VIX for volatility adjustment (Step 3 in risk engine)
+            if current_date in vix_by_date:
+                self._risk_engine.update_vix(vix_by_date[current_date])
+
             # 1. Check exits for open positions
             self._check_exits(portfolio, data_by_date, current_date)
 

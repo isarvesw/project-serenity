@@ -292,6 +292,16 @@ def main() -> int:
 
     logger.info(f"Loaded {len(data)} symbols")
 
+    # Load VIX data for volatility adjustment (optional — active only if file exists).
+    import pandas as pd
+    vix_path = Path(paths.clean_dir) / "VIX.parquet"
+    vix_data: pd.DataFrame | None = None
+    if vix_path.exists():
+        vix_data = pd.read_parquet(vix_path)
+        logger.info(f"VIX data loaded: {len(vix_data)} bars (volatility adjustment active)")
+    else:
+        logger.info("VIX data not found — volatility adjustment inactive. Run cli/fetch_vix.py.")
+
     # Initialize engines
     logger.info("Initializing risk engine...")
     initial_equity = config.settings.account.initial_equity
@@ -313,7 +323,7 @@ def main() -> int:
     logger.info("=" * 60)
 
     try:
-        result = backtest_engine.run(data, start_date, end_date)
+        result = backtest_engine.run(data, start_date, end_date, vix_data=vix_data)
     except Exception as e:
         logger.exception("Backtest failed with error:")
         return 1
