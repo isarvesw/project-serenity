@@ -13,7 +13,7 @@ from serenity.config.models import (
 )
 from serenity.core.enums import Direction, ExitReason, PositionStatus
 from serenity.core.models import Position, Signal, Trade
-from serenity.domain.risk.engine import RiskEngine
+from serenity.domain import RiskEngine
 
 
 @pytest.fixture

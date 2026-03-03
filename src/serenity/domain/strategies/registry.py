@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from serenity.config.models import StrategyConfig
-from serenity.domain.strategies.base import Strategy
+from serenity.domain import Strategy
 
 
 class StrategyRegistry:

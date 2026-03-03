@@ -8,7 +8,7 @@ from datetime import datetime
 import pandas as pd
 
 from serenity.core.models import Trade
-from serenity.platform.data.storage import DataStore
+from serenity.platform import DataStore
 
 logger = logging.getLogger(__name__)
 

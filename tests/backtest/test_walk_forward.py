@@ -5,7 +5,7 @@ from datetime import date, timedelta
 from unittest.mock import MagicMock, patch
 import pandas as pd
 
-from serenity.execution.backtest.walk_forward import (
+from serenity.execution import (
     WalkForwardResult,
     WalkForwardTester,
     WalkForwardWindow,
@@ -428,7 +428,7 @@ class TestWalkForwardTesterRun:
         self, mock_strategy, basic_risk_config, basic_backtest_config
     ):
         """_create_engine should return a fresh BacktestEngine each time."""
-        from serenity.execution.backtest.engine import BacktestEngine
+        from serenity.execution import BacktestEngine
 
         tester = WalkForwardTester(
             strategies=[mock_strategy],

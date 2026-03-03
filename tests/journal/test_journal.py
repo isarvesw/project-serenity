@@ -4,7 +4,7 @@ import pytest
 from datetime import date
 from unittest.mock import Mock, MagicMock
 
-from serenity.platform.journal.journal import TradeJournal
+from serenity.platform import TradeJournal
 from serenity.core.models import Trade, Position
 from serenity.core.enums import Direction, PositionStatus, ExitReason
 

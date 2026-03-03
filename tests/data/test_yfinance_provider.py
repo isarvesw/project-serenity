@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch, MagicMock
 import pandas as pd
 import time
 
-from serenity.platform.data.providers.yfinance_provider import YFinanceProvider
+from serenity.platform import YFinanceProvider
 
 
 def create_yfinance_response(symbol: str = "AAPL", num_bars: int = 5) -> pd.DataFrame:

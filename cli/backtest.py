@@ -18,13 +18,13 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
 from serenity.analytics.charts import plot_backtest_results
 from serenity.analytics.reports import format_metrics_report
-from serenity.execution.backtest.engine import BacktestEngine
-from serenity.execution.backtest.simulator import FillSimulator
+from serenity.execution import BacktestEngine
+from serenity.execution import FillSimulator
 from serenity.config.loader import load_config
-from serenity.platform.data.providers.yfinance_provider import YFinanceProvider
-from serenity.platform.data.storage import DataStore
-from serenity.platform.data.serving import DataService
-from serenity.domain.risk.engine import RiskEngine
+from serenity.platform import YFinanceProvider
+from serenity.platform import DataStore
+from serenity.platform import DataService
+from serenity.domain import RiskEngine
 # Registry mapping config names to strategy classes.
 # Add new strategies here as they are implemented.
 STRATEGY_CLASSES = {}

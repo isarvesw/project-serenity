@@ -5,8 +5,8 @@ import pandas as pd
 from datetime import date
 
 from serenity.analytics.reports import format_metrics_report
-from serenity.execution.backtest.engine import BacktestResult
-from serenity.execution.backtest.metrics import PerformanceMetrics
+from serenity.execution import BacktestResult
+from serenity.execution import PerformanceMetrics
 from serenity.core.models import Trade, Position
 from serenity.core.enums import Direction, PositionStatus, ExitReason
 

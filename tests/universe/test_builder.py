@@ -6,7 +6,7 @@ import pandas as pd
 from unittest.mock import Mock, MagicMock
 
 from serenity.config.models import UniverseConfig, UniverseFilters, UniverseSource
-from serenity.domain.universe.builder import UniverseBuilder, get_base_list
+from serenity.domain import UniverseBuilder, get_base_list
 
 
 def create_sample_bars(

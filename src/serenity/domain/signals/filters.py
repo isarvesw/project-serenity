@@ -6,7 +6,7 @@ from collections.abc import Callable
 
 from serenity.core.enums import Direction
 from serenity.core.models import Signal
-from serenity.domain.signals.models import MarketContext
+from serenity.domain import MarketContext
 
 logger = logging.getLogger(__name__)
 

@@ -4,7 +4,7 @@ import pytest
 from datetime import date, timedelta
 import pandas as pd
 
-from serenity.platform.data.cleaning import DataCleaner, QualityReport
+from serenity.platform import DataCleaner, QualityReport
 
 
 def create_valid_ohlcv(num_bars: int = 10, start_date: date = date(2023, 1, 3)) -> pd.DataFrame:

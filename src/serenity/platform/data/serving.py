@@ -7,9 +7,9 @@ from datetime import date
 
 import pandas as pd
 
-from serenity.platform.data.cleaning import DataCleaner
-from serenity.platform.data.providers.base import DataProvider
-from serenity.platform.data.storage import DataStore
+from serenity.platform import DataCleaner
+from serenity.platform import DataProvider
+from serenity.platform import DataStore
 
 logger = logging.getLogger(__name__)
 

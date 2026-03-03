@@ -27,10 +27,10 @@ from datetime import date, datetime
 from pathlib import Path
 
 from serenity.config.loader import load_config
-from serenity.platform.data.providers.yfinance_provider import YFinanceProvider
-from serenity.platform.data.storage import DataStore
-from serenity.platform.data.cleaning import DataCleaner
-from serenity.platform.data.serving import DataService
+from serenity.platform import YFinanceProvider
+from serenity.platform import DataStore
+from serenity.platform import DataCleaner
+from serenity.platform import DataService
 
 # Set up logging
 logging.basicConfig(
