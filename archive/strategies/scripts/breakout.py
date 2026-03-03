@@ -1,4 +1,4 @@
-"""Mean Reversion strategy -- oversold bounces in established uptrends."""
+"""Breakout strategy -- trend continuation on new highs with volume."""
 from __future__ import annotations
 
 import logging
@@ -10,26 +10,27 @@ import pandas_ta as ta  # noqa: F401 -- used via DataFrame accessor
 from serenity.config.models import StrategyConfig
 from serenity.core.enums import Direction
 from serenity.core.models import Signal
-from serenity.strategy.base import Strategy
+from serenity.strategies.base import Strategy
 
 logger = logging.getLogger(__name__)
 
-_STRATEGY_NAME = "mean_reversion"
+_STRATEGY_NAME = "breakout"
 
 
-class MeanReversion(Strategy):
-    """Mean Reversion strategy: buy oversold dips in long-term uptrends.
+class Breakout(Strategy):
+    """Breakout strategy: buy breakouts of recent highs with volume confirmation.
 
     Entry criteria (all must be true):
-        1. RSI(14) < 30 -- oversold
-        2. Price < lower Bollinger Band (20-period, 2 std dev) -- extended dip
-        3. Price > 200-day MA -- long-term uptrend (avoid catching falling knives)
+        1. Price breaks above N-day high (default 20-day)
+        2. Volume > average volume * volume_multiple (default 1.5x)
+        3. Price is above trend MA (default 50-period SMA) -- uptrend
+        4. ADX > threshold (default 25) -- strong trend
 
-    Stop:  entry_price - (ATR * atr_multiple) (tighter than trend strategies)
-    Target: entry_price + (risk * primary_target_r)  default 1.5R
-    Trailing: trail to breakeven after 0.5R profit
+    Stop:  Lower of (20-day low) or (entry_price - ATR * atr_multiple)
+    Target: entry_price + (risk * primary_target_r)
+    Trailing: After 2R profit, trail by 2 ATR below highest high
 
-    Signal strength is normalized based on RSI depth, BB penetration, and trend buffer.
+    Signal strength is normalized based on breakout magnitude and volume.
     """
 
     def __init__(self, config: StrategyConfig) -> None:
@@ -37,14 +38,15 @@ class MeanReversion(Strategy):
         params = config.parameters
 
         # Lookback periods
-        self._rsi_period: int = int(params.get("rsi_period", 14))
-        self._bb_period: int = int(params.get("bb_period", 20))
-        self._bb_std: float = float(params.get("bb_std", 2.0))
-        self._trend_ma_period: int = int(params.get("trend_ma_period", 200))
+        self._breakout_period: int = int(params.get("breakout_period", 20))
+        self._trend_ma_period: int = int(params.get("trend_ma_period", 50))
+        self._volume_period: int = int(params.get("volume_period", 20))
         self._atr_period: int = int(params.get("atr_period", 14))
+        self._adx_period: int = int(params.get("adx_period", 14))
 
         # Thresholds
-        self._rsi_oversold: float = float(params.get("rsi_oversold", 30.0))
+        self._volume_multiple: float = float(params.get("volume_multiple", 1.5))
+        self._adx_threshold: float = float(params.get("adx_threshold", 25.0))
 
         # Stop / target
         self._atr_multiple: float = float(config.stop_rules.atr_multiple)
@@ -59,12 +61,13 @@ class MeanReversion(Strategy):
 
     @property
     def required_lookback_days(self) -> int:
-        # 200-day MA is the longest indicator; add padding
+        # Need enough bars for longest indicator plus padding
         return max(
-            self._rsi_period,
-            self._bb_period,
+            self._breakout_period,
             self._trend_ma_period,
+            self._volume_period,
             self._atr_period,
+            self._adx_period,
         ) + 20
 
     def compute_signals(
@@ -102,14 +105,17 @@ class MeanReversion(Strategy):
         # --- Entry rule checks ---
         checks: dict[str, bool] = {}
 
-        # 1. RSI oversold
-        checks["rsi_oversold"] = bool(current["rsi"] < self._rsi_oversold)
+        # 1. Breakout: current high exceeds N-day high
+        checks["breakout"] = bool(current["high"] > current["highest_high"])
 
-        # 2. Price below lower Bollinger Band
-        checks["below_bb_lower"] = bool(current["close"] < current["bb_lower"])
+        # 2. Volume confirmation
+        checks["volume"] = bool(current["volume"] > current["avg_volume"] * self._volume_multiple)
 
-        # 3. Long-term uptrend: price above 200-day MA
+        # 3. Uptrend: price above trend MA
         checks["uptrend"] = bool(current["close"] > current["trend_ma"])
+
+        # 4. Strong trend: ADX above threshold
+        checks["strong_trend"] = bool(current["adx"] > self._adx_threshold)
 
         if not all(checks.values()):
             return None
@@ -118,11 +124,16 @@ class MeanReversion(Strategy):
         entry_price = float(current["close"])
         atr_value = float(current["atr"])
 
-        stop_price = entry_price - (atr_value * self._atr_multiple)
+        # Stop: lower of 20-day low or ATR-based stop
+        atr_stop = entry_price - (atr_value * self._atr_multiple)
+        swing_low = float(current["lowest_low"])
+        stop_price = max(atr_stop, swing_low)  # Use closer stop
+
         risk = entry_price - stop_price
         target_price = entry_price + (risk * self._primary_target_r)
 
-        strength = self._compute_strength(current)
+        # Strength: normalized score based on breakout magnitude and volume surge
+        strength = self._compute_strength(current, previous)
 
         return Signal(
             strategy=self.name(),
@@ -134,10 +145,9 @@ class MeanReversion(Strategy):
             timestamp=datetime.combine(as_of_date, datetime.min.time()),
             strength=round(strength, 4),
             metadata={
-                "rsi": round(float(current["rsi"]), 2),
-                "bb_lower": round(float(current["bb_lower"]), 2),
-                "bb_mid": round(float(current["bb_mid"]), 2),
-                "trend_ma": round(float(current["trend_ma"]), 2),
+                "breakout_high": round(float(current["highest_high"]), 2),
+                "volume_ratio": round(float(current["volume"] / current["avg_volume"]), 2),
+                "adx": round(float(current["adx"]), 2),
                 "atr": round(atr_value, 4),
             },
         )
@@ -149,14 +159,19 @@ class MeanReversion(Strategy):
         if df.empty:
             return None
 
+        # Ensure date column is proper datetime type
         df = df.copy()
         if not pd.api.types.is_datetime64_any_dtype(df["date"]):
             df["date"] = pd.to_datetime(df["date"])
 
+        # Create date column for comparison (datetime.date objects)
         df["_date"] = df["date"].dt.date
+
+        # Filter to data up to as_of_date
         df = df[df["_date"] <= as_of_date].copy()
         df = df.sort_values("date").reset_index(drop=True)
 
+        # Need enough data for lookback
         if len(df) < self.required_lookback_days:
             return None
 
@@ -165,35 +180,26 @@ class MeanReversion(Strategy):
     def _compute_indicators(self, df: pd.DataFrame) -> pd.DataFrame | None:
         """Compute technical indicators needed for signal generation."""
         try:
-            # Long-term trend MA (200-day)
+            # Trend MA (50-day SMA)
             df["trend_ma"] = df["close"].rolling(window=self._trend_ma_period).mean()
 
-            # RSI
-            df.ta.rsi(length=self._rsi_period, append=True)
-            df.rename(columns={f"RSI_{self._rsi_period}": "rsi"}, inplace=True)
+            # Breakout levels (20-day high/low)
+            df["highest_high"] = df["high"].shift(1).rolling(window=self._breakout_period).max()
+            df["lowest_low"] = df["low"].shift(1).rolling(window=self._breakout_period).min()
 
-            # Bollinger Bands
-            # pandas_ta column format: BBL_{period}_{std}_{std} (std appears twice)
-            df.ta.bbands(length=self._bb_period, std=self._bb_std, append=True)
-            bb_suffix = f"{self._bb_period}_{self._bb_std}_{self._bb_std}"
-            df.rename(
-                columns={
-                    f"BBL_{bb_suffix}": "bb_lower",
-                    f"BBM_{bb_suffix}": "bb_mid",
-                    f"BBU_{bb_suffix}": "bb_upper",
-                },
-                inplace=True,
-            )
+            # Volume indicators
+            df["avg_volume"] = df["volume"].rolling(window=self._volume_period).mean()
 
             # ATR for stops
             df.ta.atr(length=self._atr_period, append=True)
             df.rename(columns={f"ATRr_{self._atr_period}": "atr"}, inplace=True)
 
+            # ADX for trend strength
+            df.ta.adx(length=self._adx_period, append=True)
+            df.rename(columns={f"ADX_{self._adx_period}": "adx"}, inplace=True)
+
             # Drop rows with NaN in critical columns
-            df.dropna(
-                subset=["trend_ma", "rsi", "bb_lower", "atr"],
-                inplace=True,
-            )
+            df.dropna(subset=["trend_ma", "highest_high", "avg_volume", "atr", "adx"], inplace=True)
 
             return df if not df.empty else None
 
@@ -201,28 +207,25 @@ class MeanReversion(Strategy):
             logger.warning(f"Failed to compute indicators: {e}")
             return None
 
-    def _compute_strength(self, current: pd.Series) -> float:
-        """Compute signal strength based on oversold depth."""
+    def _compute_strength(self, current: pd.Series, previous: pd.Series) -> float:
+        """Compute signal strength based on breakout quality."""
         # Factors:
-        # 1. RSI depth -- how far below 30 (deeper = stronger signal)
-        # 2. BB penetration -- how far below lower band (relative to ATR)
-        # 3. Trend buffer -- how far above 200MA (more buffer = safer)
+        # 1. Breakout magnitude (how far above previous high)
+        # 2. Volume surge (how much above average)
+        # 3. ADX strength (how strong the trend)
 
-        # RSI depth: 0→30 maps to 0→1 (30=0, 0=1)
-        rsi_score = min((self._rsi_oversold - current["rsi"]) / self._rsi_oversold, 1.0)
-        rsi_score = max(rsi_score, 0.0)
+        # Breakout magnitude (normalized 0-1, capped at 2 ATR)
+        breakout_amount = current["high"] - current["highest_high"]
+        breakout_score = min(breakout_amount / (current["atr"] * 2), 1.0)
 
-        # BB penetration: how many ATRs below lower band
-        bb_penetration = (current["bb_lower"] - current["close"]) / current["atr"]
-        bb_score = min(bb_penetration / 2.0, 1.0)  # 2 ATR below = max score
-        bb_score = max(bb_score, 0.0)
+        # Volume surge (normalized 0-1, capped at 3x average)
+        volume_ratio = current["volume"] / current["avg_volume"]
+        volume_score = min((volume_ratio - 1.0) / 2.0, 1.0)  # 1x-3x maps to 0-1
 
-        # Trend buffer: how far above 200MA as % of price
-        trend_buffer = (current["close"] - current["trend_ma"]) / current["close"]
-        trend_score = min(trend_buffer / 0.10, 1.0)  # 10% above = max score
-        trend_score = max(trend_score, 0.0)
+        # ADX strength (normalized 0-1, 25-50 range)
+        adx_score = min((current["adx"] - 25) / 25, 1.0)
 
-        # Weighted: RSI 40%, BB 40%, trend 20%
-        strength = (0.4 * rsi_score) + (0.4 * bb_score) + (0.2 * trend_score)
+        # Weighted average: breakout 40%, volume 30%, ADX 30%
+        strength = (0.4 * breakout_score) + (0.3 * volume_score) + (0.3 * adx_score)
 
-        return max(0.0, min(strength, 1.0))
+        return max(0.0, min(strength, 1.0))  # Clamp to [0, 1]

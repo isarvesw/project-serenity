@@ -12,7 +12,7 @@ from serenity.config.models import (
     TrailingConfig,
 )
 from serenity.core.enums import Direction
-from serenity.strategy.mean_reversion import MeanReversion
+from serenity.strategies.archive.mean_reversion import MeanReversion
 
 
 @pytest.fixture

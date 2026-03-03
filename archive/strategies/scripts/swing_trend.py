@@ -10,7 +10,7 @@ import pandas_ta as ta  # noqa: F401 -- used via DataFrame accessor
 from serenity.config.models import StrategyConfig
 from serenity.core.enums import Direction
 from serenity.core.models import Signal
-from serenity.strategy.base import Strategy
+from serenity.strategies.base import Strategy
 
 logger = logging.getLogger(__name__)
 

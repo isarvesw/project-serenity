@@ -12,7 +12,7 @@ from serenity.config.models import (
     TrailingConfig,
 )
 from serenity.core.enums import Direction
-from serenity.strategy.swing_trend import SwingTrend
+from serenity.strategies.archive.swing_trend import SwingTrend
 
 
 @pytest.fixture

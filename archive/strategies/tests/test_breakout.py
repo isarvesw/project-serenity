@@ -12,7 +12,7 @@ from serenity.config.models import (
     TrailingConfig,
 )
 from serenity.core.enums import Direction
-from serenity.strategy.breakout import Breakout
+from serenity.strategies.archive.breakout import Breakout
 
 
 @pytest.fixture
