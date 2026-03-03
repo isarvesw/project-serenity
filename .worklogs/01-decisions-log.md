@@ -1469,6 +1469,37 @@ because 20-trade PF variance is enormous at a 28% win rate.
 ## Template for New Decisions
 
 ```markdown
+## D-030: Three-State Market Regime Filter — SPY 200MA Slope
+**Date:** 2026-03-03
+**Status:** CONFIRMED
+**Context:** Pullback strategy suffers badly in bear markets (2022 driving 23%+ max DD).
+  Entering pullbacks in a falling market chases falling knives.
+**Decision:** Implement a global regime gate using SPY 200MA slope. Three states:
+  BULL (slope > +0.5% over 20 days AND SPY > MA) — trade;
+  NEUTRAL (|slope| <= 0.5%) — skip;
+  BEAR (slope < -0.5% OR SPY < MA) — skip.
+  Gate evaluates once per day, blocks all signals for the day if not BULL.
+**Rationale:**
+- SPY 200MA slope is a well-established macro filter (used in many systematic trend systems)
+- Three states preferred over binary ON/OFF — avoids whipping in/out during sideways markets
+- SPY data is never in the trading universe (guard enforced)
+- Graceful fallback if SPY data is not ingested (filter simply inactive)
+- All parameters configurable in YAML (use_regime_filter, regime_ma_period, regime_slope_period,
+  regime_slope_threshold)
+
+**Alternative(s) considered:**
+- Binary SPY > 200MA only: simpler but whippy near the MA (NEUTRAL state handles this)
+- Per-symbol regime filter: more granular but defeats the purpose of a global macro gate
+- VIX threshold: already have VIX-based position sizing; regime is a different layer
+
+**Trace:**
+- `src/serenity/domain/market/regime.py` — MarketRegime enum + detect_regime()
+- `src/serenity/domain/market/__init__.py` — package exports
+- `src/serenity/domain/strategies/pullback/strategy.py` — regime gate in compute_signals()
+- `config/strategies/pullback/pullback_minimal.yaml` — use_regime_filter + params
+
+---
+
 ## D-XXX: [Decision Title]
 **Date:** YYYY-MM-DD
 **Status:** CONFIRMED | SUPERSEDED | FLAGGED | ABANDONED

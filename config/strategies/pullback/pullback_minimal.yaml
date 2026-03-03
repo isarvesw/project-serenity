@@ -30,6 +30,12 @@ parameters:
   atr_period: 14
   lookback_days: 120
 
+  # Market regime filter (SPY 200MA)
+  use_regime_filter: true
+  regime_ma_period: 200
+  regime_slope_period: 20
+  regime_slope_threshold: 0.005  # 0.5% rise over slope_period to qualify as bull
+
 # Entry rules
 entry_rules:
   min_volume: 1000000        # 1M average volume minimum

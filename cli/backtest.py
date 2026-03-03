@@ -127,12 +127,24 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def resolve_strategies(args, config, logger) -> list | None:
+def _instantiate_strategy(cls, strategy_cfg, spy_df):
+    """Instantiate a strategy, passing spy_df if the constructor accepts it."""
+    try:
+        return cls(strategy_cfg, spy_data=spy_df)
+    except TypeError:
+        return cls(strategy_cfg)
+
+
+def resolve_strategies(args, config, logger, spy_df=None) -> list | None:
     """
     Resolve which strategy instances to run.
 
     If --strategy is given, run only that one.
     Otherwise, run all enabled strategies that have an implementation.
+
+    Args:
+        spy_df: SPY OHLCV DataFrame for the regime filter.  Passed to strategy
+                constructors that accept a ``spy_data`` keyword argument.
 
     Returns list of instantiated strategy objects, or None on error.
     """
@@ -155,7 +167,7 @@ def resolve_strategies(args, config, logger) -> list | None:
             return None
 
         logger.info(f"Running single strategy: {name}")
-        return [cls(strategy_cfg)]
+        return [_instantiate_strategy(cls, strategy_cfg, spy_df)]
 
     # Multi-strategy mode: run all enabled strategies with known implementations
     instances = []
@@ -167,7 +179,7 @@ def resolve_strategies(args, config, logger) -> list | None:
         if cls is None:
             skipped.append(name)
             continue
-        instances.append(cls(strategy_cfg))
+        instances.append(_instantiate_strategy(cls, strategy_cfg, spy_df))
 
     if skipped:
         logger.warning(f"Skipped strategies (no implementation): {skipped}")
@@ -246,9 +258,29 @@ def main() -> int:
 
     logger.info(f"Symbols: {len(args.symbols)}")
 
+    # Load SPY data for regime filter (optional — graceful fallback if not ingested).
+    import pandas as pd
+    spy_df: pd.DataFrame | None = None
+    available_symbols = data_service.available_symbols()
+    if "SPY" in available_symbols:
+        # Load a generous window so that regime detection has full MA history
+        # even on the first day of the backtest.
+        spy_start = start_date - timedelta(days=365)  # extra year for 200MA warm-up
+        spy_df = data_service.get_bars("SPY", spy_start, end_date)
+        if spy_df is not None and not spy_df.empty:
+            logger.info(f"SPY data loaded for regime filter: {len(spy_df)} bars")
+        else:
+            logger.warning("SPY data query returned empty — regime filter inactive")
+            spy_df = None
+    else:
+        logger.warning(
+            "SPY data not found — regime filter inactive. "
+            "Run: PYTHONPATH=src .venv/bin/python cli/ingest.py --symbols SPY --start 2018-01-01"
+        )
+
     # Resolve strategies
     logger.info("Resolving strategies...")
-    strategies = resolve_strategies(args, config, logger)
+    strategies = resolve_strategies(args, config, logger, spy_df=spy_df)
     if strategies is None:
         return 1
 
@@ -293,7 +325,6 @@ def main() -> int:
     logger.info(f"Loaded {len(data)} symbols")
 
     # Load VIX data for volatility adjustment (optional — active only if file exists).
-    import pandas as pd
     vix_path = Path(paths.clean_dir) / "VIX.parquet"
     vix_data: pd.DataFrame | None = None
     if vix_path.exists():
