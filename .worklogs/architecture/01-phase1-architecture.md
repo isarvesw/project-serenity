@@ -387,7 +387,7 @@ Key: strategies, risk, signals, and journal are identical in backtest and live. 
 │ 8    │ Basic reporting (charts + text) │ 12    │ Equity curve, drawdown, R-distribution visuals        │
 └──────┴─────────────────────────────────┴───────┴───────────────────────────────────────────────────────┘
 
-Phase 1 exit criteria: Can run a complete backtest of SwingTrend on 5 years of data, walk-forward test it, and generate a full performance report for Gate 1 valuation.
+Phase 1 exit criteria: Can run a complete backtest of SwingTrend on 5 years of data, walk-forward test it, and generate a full performance report for Lab Validation (Backtest phase).
 Future Phases (design interfaces now, build later)
 - Q2: Positional + Breakout strategies, signal filters, multi-strategy backtesting, trade journal
 - Q3: Paper trading (PaperBroker), daily automation (cron), Streamlit dashboard
@@ -410,5 +410,5 @@ After Phase 1 implementation:
 1. uv run pytest — all tests pass
 2. uv run python scripts/ingest.py — fetches and stores clean market data
 3. uv run python scripts/backtest_run.py --strategy swing_trend — runs full backtest
-4. Output: equity curve chart, drawdown chart, performance metrics matching thesis Gate 1 format
+4. Output: equity curve chart, drawdown chart, performance metrics for Lab Validation
 5. Walk-forward results show OOS degradation ratio

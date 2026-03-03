@@ -166,6 +166,1274 @@ Numbered decisions with rationale and status.
 
 ---
 
+## D-010: Three-Environment Promotion Model (Lab → Paper → Live)
+**Date:** 2026-03-01
+**Status:** CONFIRMED
+**Context:** System needs clear separation between experimentation and real-money trading. Must prevent accidental live execution. Must support future cloud deployment.
+**Decision:** Three distinct environments with a promotion path:
+- **Lab**: Draft, backtest, walk-forward. Local only. Relaxed risk, virtual account. Free to tweak.
+- **Paper**: Dry run with real data, simulated broker fills. Risk params frozen (must match live). Can move to cloud later.
+- **Live**: Real money. Explicit `--live` flag + confirmation required. Never the default. Can move to cloud later.
+
+Key rules:
+- Promotion is a config change, not a code change
+- Shared market data across environments, isolated portfolio/risk state
+- Config overlay model: `config/base/` + `config/environments/{env}.yaml`
+- Strategy YAML carries `environment` field tracking current stage
+
+**Rationale:**
+- Safety: impossible to accidentally execute live
+- Simplicity: same strategy code runs in all environments
+- Cloud-ready: overlay model naturally supports `paper-cloud.yaml`, `live-cloud.yaml` later
+- Aligns with thesis tech stack migration plan (SQLite→PostgreSQL, cron→Prefect)
+
+**Alternative(s) considered:**
+- Separate config directories per mode (rejected: duplicates strategy definitions)
+- Mode flag per strategy without overlay (rejected: doesn't handle environment-wide settings like broker/account)
+- Lab/Live only without Paper (rejected: need intermediate validation step)
+
+**Trace:** `questions/Q-005-live-vs-lab-mode-design.md`, `architecture/02-environment-model.md`
+
+---
+
+## D-011: Strategy Scaffold + Auto-Discovery
+**Date:** 2026-03-01
+**Status:** CONFIRMED
+**Context:** With 5-8 strategies planned, need a consistent onboarding workflow. Manual registration in STRATEGY_CLASSES is error-prone.
+**Decision:**
+- Scaffold script (`scripts/new_strategy.py`) generates strategy file, config YAML, and test boilerplate
+- Auto-discovery replaces manual STRATEGY_CLASSES dict — registry scans strategy module
+- Config YAML serves as "form to fill" for strategy parameters
+
+**Rationale:**
+- Consistent structure across all strategies
+- No forgotten registrations
+- Config-as-form model lets user focus on parameters, not plumbing
+
+**Alternative(s) considered:**
+- Manual coding (current approach) — works but doesn't scale, easy to miss registration
+- Config-first without scaffold — still requires manual file creation
+
+**Trace:** `questions/Q-005-live-vs-lab-mode-design.md`, `architecture/02-environment-model.md`
+
+---
+
+## D-012: Cloud-Ready Architecture Constraints
+**Date:** 2026-03-01
+**Status:** CONFIRMED
+**Context:** Paper and Live environments may move to cloud in future. Architecture must not block this.
+**Decision:** Preserve these constraints in all current code:
+1. No hardcoded local paths — all paths via config
+2. DataProvider abstraction for storage backends
+3. Broker interface designed as abstract (local/cloud implement same interface)
+4. Stateless engine design — reads config + data, produces results, no local-only state
+
+**Rationale:**
+- Zero rework when migrating to cloud
+- Aligns with thesis tech stack plan (SQLite→PostgreSQL, cron→Airflow/Prefect)
+- Overlay config model handles infrastructure differences naturally
+
+**Trace:** `questions/Q-005-live-vs-lab-mode-design.md`, `architecture/02-environment-model.md`
+
+---
+
+## D-013: Archive Learning-Phase Strategies
+**Date:** 2026-03-01
+**Status:** CONFIRMED
+**Context:** SwingTrend, Breakout, and MeanReversion were built during the learning phase with experimental parameters. User wants to start fresh — onboarding strategies one at a time with well-chosen parameters.
+**Decision:** Move all 3 strategy implementations, 9 config files, and 3 test files into `archive/` subdirectories. Keep the framework (base class, registry, backtest engine) intact and ready.
+**Rationale:**
+- Preserves learning-phase work for reference without cluttering active codebase
+- Clean slate for deliberate strategy onboarding
+- Framework remains fully operational — zero rework needed
+- Archive is invisible to config loader (only globs `*.yaml`, not recursive)
+
+**Alternative(s) considered:**
+- Delete strategies entirely (rejected: learning-phase code has reference value)
+- Keep strategies but disable in config (rejected: clutters active config, confusing)
+
+**Trace:** `src/serenity/strategy/archive/`, `config/strategies/archive/`, `tests/strategy/archive/`
+
+---
+
+## D-014: Stage 1 Validation Pipeline — Fixed-Param Backtest → Walk-Forward → Sensitivity
+**Date:** 2026-03-01
+**Status:** CONFIRMED
+**Context:** Need a clear, standard validation pipeline for strategies before promotion out of Lab. Multiple backtesting methodologies exist — need to pick one appropriate for Stage 1.
+**Decision:** Three-step validation in Lab (all with fixed parameters):
+1. **Backtest (Gate 1):** Full historical run (5+ years, multiple regimes). Pass criteria per thesis: >0.2R expectancy, >1.3 PF, <25% DD, >100 trades, positive in 2/3 regimes.
+2. **Walk-forward (Gate 2):** Rolling IS/OOS windows with fixed params (2yr IS, 1yr OOS, 6mo step). OOS must hold at 50-70% of IS. Catches overfitting.
+3. **Sensitivity analysis:** Vary parameters ±20%. If performance collapses, strategy is curve-fit.
+
+8-week cap on this loop per strategy (per thesis anti-curve-fitting rule). Fail = simplify or archive.
+
+**Rationale:**
+- Fixed-param approach is simplest and avoids the over-optimization trap of walk-forward optimization
+- Rolling (not anchored) windows ensure strategy works in recent regimes, not just averaged across all history
+- Sensitivity check is cheap insurance against fragile parameters
+- Matches thesis Gates 1 & 2 exactly
+
+**Alternative(s) considered:**
+- Walk-forward optimization (optimize params per IS window): rejected for Stage 1 — adds complexity, easy to over-optimize
+- Anchored walk-forward (IS grows from start): rejected — old regimes dilute recent signal
+- Monte Carlo / bootstrap simulation: deferred to later — nice-to-have for stress testing the distribution of outcomes, not needed for initial validation
+- Combinatorial purged cross-validation (López de Prado): overkill for Stage 1
+
+**Trace:** `docs/thesis/07_VALIDATION_DEPLOYMENT.md` (Gates 1-2), `src/serenity/backtest/walk_forward.py`, `config/backtest.yaml` (window sizes)
+
+---
+
+## D-015: Three Tiers of Strategy Changes — Parameter Tuning vs Indicator Swap vs Logic Change
+**Date:** 2026-03-02
+**Status:** CONFIRMED
+**Context:** During Lab iteration (Draft → Backtest → Walk-forward loop), strategies may need adjustments. Need clear boundaries between "tuning" (acceptable) and "changing the hypothesis" (new strategy). This guides when to keep iterating vs when to archive.
+**Decision:** Three tiers of changes, each with different implications:
+
+**Tier 1: Parameter Tuning** — Same hypothesis, different calibration
+- Examples: RSI 30-70 → 40-60, MA period 50 → 100, ATR multiple 1.2 → 1.5, target 2.5R → 2.0R
+- Impact: Config change only (update YAML)
+- Verdict: Expected and acceptable during iteration
+- Counts toward: 8-week iteration cap
+
+**Tier 2: Indicator Swap** — Same hypothesis, different measurement
+- Examples: SMA → EMA, RSI → Stochastic, Bollinger Bands → Keltner Channels
+- Impact: Code change + config update
+- Verdict: Valid iteration, but this is your "last chance" — if this doesn't work, hypothesis is weak
+- Counts toward: 8-week iteration cap (heavily)
+
+**Tier 3: Logic Change** — Different hypothesis
+- Examples: Add/remove entry conditions, change from mean-reversion to momentum, add volume filter when none existed
+- Impact: New strategy (re-draft from scratch)
+- Verdict: Archive the original, start fresh with a new strategy name
+- Does NOT count: This is a new strategy, reset the clock
+
+**8-Week Cap Rule:** If you're still iterating after 8 weeks (Tier 1 or Tier 2 changes), you're curve-fitting. Archive and move on.
+
+**Anti-pattern (from thesis):** "If the core hypothesis is wrong, adding filters won't fix it." Don't bolt complexity onto a failing strategy. Simplify or discard.
+
+**Rationale:**
+- Clear boundaries prevent the slippery slope: tune → swap → add filter → add filter → Frankenstein
+- Tier 1 is calibration (expected). Tier 2 is rescue attempt (one shot). Tier 3 means the idea failed.
+- Time cap enforces discipline: if you can't validate in 8 weeks, the edge probably doesn't exist
+
+**Trace:** `docs/thesis/07_VALIDATION_DEPLOYMENT.md` (Gate 1 anti-curve-fitting rule), `config/strategies/*.yaml` (parameter values), `src/serenity/strategy/*.py` (entry logic)
+
+---
+
+## D-016: Strategy Lifecycle Terminology — Lab/Paper/Live Validation Phases (Not "Gates")
+**Date:** 2026-03-02
+**Status:** CONFIRMED
+**Context:** Thesis doc 07 uses "Gate 1, Gate 2, Gate 3..." terminology for validation phases. This is unclear — "Gate 1" doesn't communicate what the phase is. Need clearer, more intuitive terminology.
+**Decision:** Use environment-grouped validation phases:
+
+**Lab Validation** (all with fixed parameters):
+- Backtest: Full historical run (5+ years, multiple regimes)
+- Walk-Forward: Rolling IS/OOS windows (2yr IS, 1yr OOS, 6mo step)
+- Sensitivity Analysis: Vary parameters ±20%, check robustness
+
+**Paper Validation:**
+- Paper Trading: 1-3 months minimum, real-time execution with simulated fills
+
+**Live Deployment:**
+- Small Live Capital: $1k-$3k per strategy, 3-6 months minimum
+- Controlled Scale-Up: Gradual increase (25% steps) based on sample size and metric stability
+
+**Rationale:**
+- Phase names are self-documenting ("Backtest" is clearer than "Gate 1")
+- Grouping by environment (Lab/Paper/Live) maps to the three runtime contexts
+- Aligns with D-010 environment model and thesis validation pipeline
+- Easier to reference in conversation and documentation
+
+**Migration:** "Gate N" references in thesis docs remain as-is (original document), but all new docs, code comments, and worklogs use the new terminology.
+
+**Trace:** `docs/thesis/07_VALIDATION_DEPLOYMENT.md` (original Gates 1-5), `.worklogs/architecture/02-environment-model.md`, this decision
+
+---
+
+## D-017: Data Refresh Strategy — Download Once, Refresh Quarterly, Track Staleness
+**Date:** 2026-03-02
+**Status:** CONFIRMED (implementation deferred)
+**Context:** Lab validation uses 10-20 years of historical data for backtesting. yfinance is free but rate-limited. Corporate actions (splits, dividends) retroactively adjust historical prices. Need a strategy for when to download vs when to reuse cached data.
+**Decision:**
+
+**Download strategy:**
+- Initial bulk download: 10-20 years for entire universe (once per symbol)
+- Stored locally in Parquet (data/clean/daily/{SYMBOL}.parquet)
+- All backtests use local data by default (zero API cost, instant runs)
+- Periodic refresh: quarterly or before promoting strategy to Paper Validation
+
+**Refresh triggers:**
+- Quarterly: capture corporate actions (splits, dividends, mergers)
+- Before Paper promotion: ensure data is current for live validation
+- Manual: when data quality issues discovered
+- Append mode: fetch only recent bars (last 30-90 days) for faster updates
+
+**Staleness tracking (to be implemented):**
+- Track `last_bulk_fetch_date` per universe in metadata table
+- Track `last_append_date` per symbol in metadata table
+- CLI helper: `python scripts/data_status.py` shows staleness report:
+  ```
+  Data Freshness Report
+  =====================
+  Last bulk fetch: 2026-01-15 (47 days ago)
+  Last append:     2026-03-01 (1 day ago)
+
+  Recommendation: Data is 47 days old. Consider quarterly refresh for corporate actions.
+
+  Symbols: 500 total
+    - Fresh (< 30 days):     498
+    - Stale (30-90 days):    2 (AAPL, MSFT)
+    - Very stale (> 90 days): 0
+
+  Actions:
+    [1] Append recent data (fast - 30 days per symbol)
+    [2] Full refresh (slow - redownload all history)
+  ```
+
+**Rationale:**
+- Download once = fast backtests, zero recurring API cost with yfinance
+- Quarterly refresh captures corporate actions (critical for accurate adjusted prices)
+- Staleness tracking prevents using outdated data without realizing it
+- Append mode (fetch recent only) is faster than full redownload for routine updates
+
+**Implementation deferred to:** Phase 2 or when data staleness becomes a problem in practice
+
+**Trace:** `src/serenity/data/storage.py` (metadata table already tracks `last_updated`), `scripts/ingest_data.py` (current ingest logic), future `scripts/data_status.py` (staleness report)
+
+---
+
+## D-018: Time Horizon is Emergent, Not Explicit — Defined by Stop/Target Placement
+**Date:** 2026-03-02
+**Status:** CONFIRMED
+**Context:** Need clarity on how swing vs positional strategies differ. Should strategies have explicit "hold for X days" rules, or does holding period emerge from stop/target logic?
+**Decision:** Time horizon is an **emergent property**, not an explicit parameter. Strategies never say "close after 10 days." Instead:
+
+**How it works:**
+- Strategy sets: entry price, stop price, target price, trailing rules
+- Backtest engine checks exits every day: if price <= stop → close, if price >= target → close
+- Trade closes when stop/target/trailing triggers
+- Holding period emerges as the average across all trades
+
+**What defines time horizon:**
+
+| Strategy Type | Stop Distance | Target | Result |
+|--------------|---------------|--------|--------|
+| **Swing** | 1.0-1.5 ATR | 2.0-3.0R | Avg 5-15 days (tight stops = hit quickly) |
+| **Positional** | 2.0-3.0 ATR | 3.0-5.0R | Avg 30-60 days (wide stops = survives noise longer) |
+
+**Diagnostic:** If backtest shows avg holding = 45 days but strategy is labeled "swing," the stops/targets are calibrated wrong. Tune parameters (Tier 1 change).
+
+**Exception:** Time-based exit (`max_holding_days: 30`) is valid but rare — only for special cases (e.g., "close before earnings"). Thesis uses price-based exits only.
+
+**Rationale:**
+- Market decides when exits trigger, not arbitrary time limits
+- Stop/target placement encodes the strategy's hypothesis about how quickly the edge plays out
+- Holding period consistency across backtests validates that parameters match intended time horizon
+
+**Trace:** `src/serenity/backtest/engine.py` (exit checks), `config/strategies/*.yaml` (stop_rules, exit_rules)
+
+---
+
+## D-019: Stop Loss Methods — Support Multiple, Start with ATR
+**Date:** 2026-03-02
+**Status:** CONFIRMED
+**Context:** All three archived strategies use ATR-based stops. But are there valid alternatives? Should strategies be able to use indicator-based stops (e.g., "below 50 MA") or support/resistance stops?
+**Decision:** The system should support **multiple stop methods**, chosen per strategy via config. Start with ATR (current implementation), add others as strategies require them.
+
+**Valid stop methods:**
+
+| Method | Config Example | When to Use |
+|--------|---------------|-------------|
+| **ATR-based** | `method: atr_multiple`, `atr_multiple: 1.2` | Default — volatility-adaptive, works for most strategies |
+| **Indicator-based** | `method: indicator`, `indicator: sma`, `period: 200` | Trend-following — exit when trend breaks (e.g., "below 200 MA") |
+| **Support/resistance** | `method: support_level`, `lookback: 20` | Breakout strategies — stop at structure (e.g., "20-day low") |
+| **Percentage** | `method: percentage`, `percent: 0.05` | Simple fixed % — ignores volatility (use sparingly) |
+| **Fixed dollar** | `method: fixed`, `amount: 2.0` | Options, low-priced stocks |
+
+**Implementation approach:**
+- Strategy base class provides `_calculate_stop(method, config, bar_data)` helper
+- Each strategy's code reads `stop_rules.method` from config and delegates to appropriate logic
+- Start with ATR (already implemented in archived strategies)
+- Add indicator-based and support/resistance methods when first strategy needs them
+
+**Rationale:**
+- ATR adapts to volatility (calm = tighter stops, volatile = wider stops) — best default
+- Indicator-based stops (e.g., MA) are valid for trend strategies that want to ride until trend breaks
+- Support/resistance stops respect market structure for breakout strategies
+- One stop method per strategy (don't mix multiple methods in same strategy — adds complexity)
+
+**Trace:** `config/strategies/*.yaml` (stop_rules.method field), `src/serenity/strategy/base.py` (future `_calculate_stop()` helper)
+
+---
+
+## D-020: Risk Per Trade (R) — Universal 1% Default, Per-Strategy Override Deferred
+**Date:** 2026-03-02
+**Status:** CONFIRMED
+**Context:** R (risk per trade) currently lives in `config/risk.yaml` at 1% and applies universally to all strategies. Question: should swing strategies use different R than positional strategies, since time horizon differs?
+**Decision:** Start with **universal R = 1%** for all stock strategies. Per-strategy R override is deferred to later stages if needed.
+
+**Key clarification:** R does NOT directly control time horizon. R controls **position size**:
+```
+Position size = (Equity × R) / (Entry - Stop)
+```
+
+Time horizon is controlled by **stop distance** (ATR multiple) and **target distance** (R-multiple), not R itself.
+
+**Example:**
+- Swing strategy: 1.2 ATR stop, 2.5R target, 1% R → buys more shares, hits target in 5-15 days
+- Positional strategy: 2.5 ATR stop, 4.0R target, 1% R → buys fewer shares, hits target in 30-60 days
+
+Both risk 1% per trade, but holding periods differ because stop/target placement differs.
+
+**Why universal R:**
+1. Fair comparison: every strategy gets same capital allocation per trade
+2. Portfolio heat tracking: "5R max heat" = 5 concurrent positions regardless of which strategies
+3. Risk parity: no single strategy can over-allocate and blow up account
+4. Simpler: no need to track different R units per strategy
+
+**When per-strategy R makes sense (deferred):**
+- Higher-confidence strategies (60%+ win rate) might warrant 1.5% R
+- Experimental strategies might start at 0.5% R until proven
+- Options strategies use 0.5% R (per thesis) while stocks use 1%
+
+**If implemented later:**
+```yaml
+# config/risk.yaml (base)
+r_percent: 0.01  # default 1%
+
+# config/strategies/swing_trend.yaml (override)
+risk_override:
+  r_percent: 0.015  # 1.5% for this strategy only
+```
+
+**Caveat:** Per-strategy R complicates heat tracking ("is 3R + 2R = 5R if they're different R values?"). Keep universal for Stage 1.
+
+**Rationale:**
+- Universal R is simpler and aligns with thesis (portfolio-level risk management, not strategy-level)
+- R doesn't control time horizon (common misconception) — stop distance does
+- Per-strategy R is a future optimization, not a Stage 1 requirement
+
+**Trace:** `config/risk.yaml` (r_percent: 0.01), `src/serenity/risk/position_sizer.py`, `src/serenity/risk/engine.py` (heat tracking)
+
+---
+
+## D-021: Timeframe — Daily Default, Weekly/Monthly When Needed
+**Date:** 2026-03-02
+**Status:** CONFIRMED (weekly/monthly implementation deferred)
+**Context:** All current strategies use daily candles. But positional strategies that hold for months might benefit from weekly/monthly bars (less noise, smoother signals). Should strategies declare their preferred timeframe?
+**Decision:** **Daily bars are the default** for Stage 1. Add weekly/monthly timeframe support when building positional strategies that actually need it.
+
+**Why daily is default:**
+- More data points: 252 bars/year (daily) vs 52 (weekly) vs 12 (monthly) → larger backtest sample
+- Flexible: can always aggregate daily → weekly/monthly
+- Swing strategies need daily granularity for entry/exit timing
+- Architecture already supports daily (yfinance provider, backtest engine, all tests)
+
+**When to add weekly/monthly:**
+- Building a positional strategy that holds 30-60+ days
+- Indicators on weekly bars reduce noise (e.g., 50-week MA smoother than 50-day MA)
+- Strategy hypothesis is based on weekly/monthly patterns
+
+**How it would work (future):**
+```yaml
+# config/strategies/positional_trend.yaml
+name: positional_trend
+timeframe: weekly  # daily (default), weekly, monthly
+```
+
+**Implementation approach:**
+1. DataService always fetches daily bars (storage layer stays daily)
+2. Strategy declares `timeframe: weekly` in config
+3. BacktestEngine resamples daily → weekly before passing to strategy
+4. Strategy computes indicators on weekly bars, emits signals on weekly close
+5. Backtest engine still checks exits **daily** (intra-week price movement can hit stops)
+
+**Trade-offs:**
+- Weekly strategies generate fewer signals: 52/year vs 252/year
+- Need longer backtest period (10-20 years) to get enough sample size (>100 trades)
+- More complex: engine must handle mixed timeframes (strategy on weekly, exit checks on daily)
+
+**Stage 1 approach:** All strategies use daily. Add weekly/monthly support when first positional strategy actually requires it. Don't prematurely build complexity.
+
+**Rationale:**
+- Daily is sufficient for swing strategies (Stage 1 focus)
+- Weekly/monthly adds complexity (resampling, exit timing logic) without immediate benefit
+- Defer until a real strategy needs it (YAGNI principle)
+
+**Trace:** `src/serenity/data/providers/yfinance_provider.py` (fetches daily), `src/serenity/backtest/engine.py` (daily loop), future config field: `StrategyConfig.timeframe`
+
+---
+
+## D-022: Universal Rules Architecture — Five-Layer Filter Stack
+**Date:** 2026-03-02
+**Status:** CONFIRMED (implementation deferred to when needed)
+**Context:** Need system-wide rules that apply across ALL strategies, not per-strategy logic. Examples: symbol blacklist (insider trading policy), circuit breakers (halt on market crash), universal pre-conditions (volume requirements), compliance constraints (no short positions). Where do these fit in the architecture?
+**Decision:** Five-layer filter stack applied sequentially before orders are placed:
+
+```
+Universe Filter (symbol-level) → blacklist/whitelist
+  ↓
+System Health Check (per-day) → circuit breakers
+  ↓
+Strategies (per-symbol) → generate raw signals
+  ↓
+Signal Pipeline (per-signal) → universal pre-conditions
+  ↓
+Compliance Layer (per-signal) → regulatory/policy constraints
+  ↓
+Risk Engine (per-signal) → existing 6-step pipeline
+  ↓
+Approved Orders
+```
+
+### Layer 1: Universe Filter (already exists, needs extension)
+
+**Purpose:** Filter symbols before strategies see them
+**Module:** `src/serenity/universe/builder.py`
+**Config:** `config/universes/*.yaml`
+
+```yaml
+# config/universes/swing_universe.yaml
+blacklist:
+  - AAPL  # Employment insider policy
+  - MSFT  # Employment insider policy
+whitelist: null  # If set, ONLY these symbols allowed
+```
+
+**When applied:** During universe construction (before backtest loop starts)
+
+### Layer 2: System Health Check (new)
+
+**Purpose:** Circuit breakers that halt ALL trading for the day
+**Module:** `src/serenity/system/health_check.py` (new)
+**Config:** `config/system.yaml` (new)
+
+```yaml
+# config/system.yaml
+circuit_breakers:
+  spy_daily_drop_percent: 5.0   # Halt if SPY drops >5%
+  vix_max: 40.0                 # Halt if VIX >40
+  require_market_open: true     # Halt if market closed (live only)
+```
+
+**When applied:** Every day, before strategies run. If any breaker triggers, skip the entire day (no signals generated).
+
+### Layer 3: Strategies (existing)
+
+**Purpose:** Generate signals based on strategy-specific logic
+**Module:** `src/serenity/strategy/*.py`
+**Output:** Raw signals (not yet filtered)
+
+### Layer 4: Signal Pipeline (exists, needs wiring)
+
+**Purpose:** Universal pre-conditions that apply to ALL signals from ALL strategies
+**Module:** `src/serenity/signals/filters.py` (exists, not wired into backtest engine yet)
+**Config:** `config/signals.yaml` (new)
+
+```yaml
+# config/signals.yaml
+filters:
+  - name: volume_filter
+    min_volume: 1_000_000  # All signals need 1M+ daily volume
+
+  - name: regime_filter
+    block_long_in_bear: true
+    block_short_in_bull: true
+
+  - name: volatility_filter
+    vix_max: 30  # No trades when VIX >30
+```
+
+**When applied:** After strategies generate signals, before compliance layer
+
+### Layer 5: Compliance Layer (new)
+
+**Purpose:** Regulatory/policy constraints (insider trading, direction limits, sector concentration)
+**Module:** `src/serenity/compliance/rules.py` (new)
+**Config:** `config/compliance.yaml` (new)
+
+```yaml
+# config/compliance.yaml
+blacklist:
+  - AAPL  # Redundant with universe filter, but double-check at signal level
+  - MSFT
+allowed_directions:
+  - LONG  # No SHORT positions (regulatory constraint)
+sector_limits:
+  Technology: 2  # Max 2 open positions in Tech sector
+  Financials: 2
+```
+
+**When applied:** After signal pipeline, before risk engine
+
+**Why separate from universe blacklist?** Defense in depth — universe filter catches at data level, compliance layer is final check at signal level (e.g., a new blacklist symbol added mid-day).
+
+### Layer 6: Risk Engine (existing)
+
+**Purpose:** Position sizing, heat cap, cluster limits, kill switches (per D-007)
+**Module:** `src/serenity/risk/engine.py` (existing 6-step pipeline)
+**Config:** `config/risk.yaml`
+
+**When applied:** Final gate before orders created
+
+### Integration Flow (BacktestEngine)
+
+```python
+# Startup
+universe = UniverseBuilder.build(config)  # Layer 1: blacklist applied
+health_check = SystemHealthCheck(config)
+signal_pipeline = SignalPipeline(config)
+compliance_layer = ComplianceLayer(config)
+risk_engine = RiskEngine(config)
+
+# Daily loop
+for date in trading_days:
+    # Layer 2: System health check
+    is_safe, reason = health_check.check(data, date)
+    if not is_safe:
+        logger.warning(f"{date}: Trading halted - {reason}")
+        continue  # Skip entire day
+
+    # Layer 3: Strategies generate signals
+    raw_signals = []
+    for strategy in strategies:
+        raw_signals.extend(strategy.compute_signals(data, date))
+
+    # Layer 4: Signal pipeline (universal pre-conditions)
+    filtered_signals = signal_pipeline.filter(raw_signals, market_context)
+
+    # Layer 5: Compliance layer
+    compliant_signals = []
+    for signal in filtered_signals:
+        is_compliant, reason = compliance_layer.check(signal)
+        if is_compliant:
+            compliant_signals.append(signal)
+        else:
+            logger.info(f"Signal rejected (compliance): {reason}")
+
+    # Layer 6: Risk engine (existing)
+    for signal in compliant_signals:
+        decision = risk_engine.evaluate(signal)
+        if decision.approved:
+            create_order(signal, decision.shares)
+```
+
+**Rationale:**
+- **Separation of concerns:** Each layer has a single responsibility (symbol filtering, system health, universal conditions, compliance, risk)
+- **Defense in depth:** Multiple layers catch violations (blacklist at universe + compliance layer)
+- **Configurability:** All rules in YAML, no code changes to add new constraints
+- **Testability:** Each layer is independently testable
+- **Composability:** Can enable/disable layers per environment (e.g., compliance layer disabled in Lab, enabled in Paper/Live)
+
+**Implementation priority:**
+1. **Now:** Universe blacklist extension (simple, high value for insider policy)
+2. **Before Paper:** Compliance layer (regulatory requirements for live trading)
+3. **Before Paper:** System health check (circuit breakers for live trading safety)
+4. **Before Paper:** Wire signal pipeline into backtest engine (already exists, just not called)
+
+**Alternative(s) considered:**
+- Single monolithic "filter everything" function: rejected — too complex, hard to test, no separation of concerns
+- Per-strategy filters: rejected — violates DRY principle, universal rules would be duplicated across strategies
+- Filters in risk engine: rejected — risk engine is about position sizing and portfolio heat, not symbol blacklist or compliance
+
+**Trace:** `src/serenity/universe/builder.py` (Layer 1 - extends existing), `src/serenity/system/health_check.py` (Layer 2 - new), `src/serenity/signals/filters.py` (Layer 4 - exists, needs wiring), `src/serenity/compliance/rules.py` (Layer 5 - new), `src/serenity/risk/engine.py` (Layer 6 - existing)
+
+---
+
+## D-023: Two-Step Execution Model — Night Scanner + Morning Validator/Executor
+**Date:** 2026-03-02
+**Status:** CONFIRMED
+**Context:** For Paper/Live trading, need to decide when and how to execute signals. Two competing models: (1) Submit MOO orders at night (no control at execution), (2) Hold signals internally, validate in morning, then execute. Gap protection requires validation before execution.
+**Decision:** Use **two-step conditional execution model** with night scanner and morning validator/executor.
+
+**Two-step workflow:**
+
+### Step 1: Night Scanner (4:30 PM after close)
+
+```python
+# scripts/paper_run_scanner.py (runs at 4:30 PM)
+
+1. Fetch today's EOD data, append to local storage
+2. Run all strategies → generate raw signals
+3. Filter through signal pipeline (regime, volatility, volume)
+4. Filter through compliance layer (blacklist, direction constraints)
+5. Evaluate through risk engine (sizing, heat, kill switches)
+6. Save approved signals to database (DON'T submit to broker yet)
+7. Log: "Generated N pending signals for tomorrow"
+```
+
+**Output:** Pending signals stored locally (not yet submitted to broker)
+
+### Step 2: Morning Validator/Executor (9:25-9:30 AM)
+
+```python
+# scripts/paper_run_executor.py (runs at 9:25 AM)
+
+1. Load yesterday's pending signals from database
+2. For each signal:
+   - Get current pre-market or opening quote
+   - Validate entry conditions still hold
+   - Check gap tolerance (cancel if >3% deviation)
+   - Check price vs stop (cancel if open < stop)
+3. Wait until market opens (9:30:00 AM)
+4. Submit MARKET orders for validated signals only
+5. Log fills, mark signals as executed or cancelled
+```
+
+**Output:** Orders submitted at 9:30 AM, filled within first 30 seconds
+
+**Gap protection (critical feature):**
+```python
+# Morning validation logic
+signal = yesterday_signals['AAPL']  # Entry=150, stop=145
+current_price = broker.get_quote('AAPL')  # Open=143
+
+if current_price <= signal.stop:
+    cancel(reason="Open below stop")
+elif abs(current_price - signal.entry) / signal.entry > 0.03:
+    cancel(reason="Gap >3%")
+else:
+    execute()
+```
+
+**Rationale:**
+- Full control over execution (can validate, cancel, modify)
+- Gap protection (reject if overnight move invalidates signal)
+- Pre-market news reaction (can cancel if major news breaks)
+- Defense in depth (signal was already validated last night, re-validate in morning)
+- Matches backtest model (next-bar open execution)
+
+**Alternative considered:**
+- True MOO orders (submit to broker at 4:30 PM): Rejected — no gap protection, can't cancel easily, blind execution
+- Single-step runner at open: Rejected — too rushed, no time to analyze signals generated that morning
+
+**Execution timing:** Orders submitted at 9:30:00 AM, typically fill 9:30:05-9:30:30 (within first 30 seconds). For swing strategies holding days/weeks, 30-second delay is negligible vs gap protection benefit.
+
+**Implementation files:**
+- `scripts/paper_run_scanner.py` (new)
+- `scripts/paper_run_executor.py` (new)
+- `scripts/live_run_scanner.py` (new, same logic + safety checks)
+- `scripts/live_run_executor.py` (new, same logic + confirmation)
+
+**Trace:** Design doc `.worklogs/design/01-execution-timing-analysis.md`
+
+---
+
+## D-024: Execution Timing — 9:30 AM (Open), Track Data, Optimize Later
+**Date:** 2026-03-02
+**Status:** CONFIRMED
+**Context:** Signals generated at yesterday's close. When should orders execute? 9:30 AM (open), 10:00 AM (settled), noon, or later? Opening is chaotic, but waiting introduces signal drift.
+**Decision:** Execute at **9:30 AM (market open)** for Stage 1. Track execution quality data. Optimize timing later if data shows a problem.
+
+**Timing rationale:**
+
+**Why 9:30 AM (within first 30 seconds):**
+1. **Matches backtest model** — standard assumption is "next-bar open" execution
+2. **Minimal drift** — 17.5 hours since signal vs 18+ hours if waiting
+3. **Highest liquidity** — opening auction has most volume (easiest fills)
+4. **Industry standard** — most systematic swing traders execute at open
+5. **Slippage already modeled** — backtest accounts for opening volatility
+
+**Why NOT 10:00 AM or later:**
+1. **More drift** — conditions that triggered signal may have changed
+2. **Backtest mismatch** — would need to re-backtest with delayed execution
+3. **Miss entries** — price might run 2-3% by 10:00 AM (too late to enter)
+4. **Tight stops** — if stop is 1-2%, price might hit stop before you even enter
+
+**Opening volatility concern addressed:**
+- Yes, 9:30-10:00 AM is highest volatility period
+- But backtest slippage model (fixed $0.02/share) already accounts for this
+- If live slippage is WORSE than backtest, will discover in Paper Trading phase
+- Then can switch to 10:00 AM (but must re-backtest with that model)
+
+**Track execution quality (before optimizing):**
+```python
+execution_log = {
+    'expected_entry': 150.00,    # From signal
+    'actual_fill': 150.75,       # Broker fill
+    'slippage_pct': 0.5,
+    'fill_time': '9:30:15',
+    'symbol': 'AAPL',
+    'liquidity': 'large-cap'
+}
+```
+
+**After 50+ trades, analyze:**
+- Avg slippage by time-of-day (9:30 vs 10:00 vs 11:00)
+- Avg slippage by symbol type (large-cap vs mid-cap)
+- Worst slippage events (what caused them?)
+
+**Decision rule for changing timing:**
+- IF data shows 9:30 AM slippage consistently >2× backtest slippage
+- AND 10:00 AM slippage is consistently better
+- THEN switch to 10:00 AM execution
+- BUT must re-run ALL backtests with 10:00 AM model first
+
+**Alternative timing models (deferred):**
+- 10:00 AM "settled open": Valid if data proves opening hurts, but requires re-backtest
+- Limit orders all day: Better fills but 20-30% non-fill rate (miss trades)
+- VWAP/TWAP: Overkill for retail (100-500 share orders), only needed for 10k+ share orders
+
+**Special case (future):** Symbol-specific timing
+- Large-caps (>$10B): Execute at 9:30 AM (spreads tight)
+- Small-caps (<$2B): Consider 10:00 AM or limit orders (opening imbalances worse)
+- Implementation deferred until portfolio includes small-caps
+
+**Rationale:**
+- Don't prematurely optimize — start with industry standard (9:30 AM)
+- Let data guide optimization, not theory
+- Changing execution time requires re-backtesting (expensive)
+- Keep simple for Stage 1, add complexity only if data demands it
+
+**Trace:** Design doc `.worklogs/design/01-execution-timing-analysis.md`
+
+---
+
+## D-025: Corporate Actions Handling — Adjusted Prices for Lab, Active Checks for Live
+**Date:** 2026-03-02
+**Status:** CONFIRMED (Lab implementation done, Paper/Live deferred)
+**Context:** Stock splits, mergers, spin-offs can invalidate live trading signals. For backtesting, adjusted prices handle splits retroactively. For live trading, splits happen in real-time and signals can execute at wrong prices (e.g., signal says "buy at $400" but stock split overnight to $200).
+**Decision:** Different handling for backtesting (Lab) vs live trading (Paper/Live):
+
+### Stage 1 (Lab Only) — Adjusted Prices (Passive)
+
+**Approach:**
+- yfinance provides **adjusted prices** — all historical splits already reflected retroactively
+- Strategies use `adjusted_close` column (not `close`) for signals and indicators
+- Quarterly data refresh captures new split adjustments (D-017)
+- No active corporate action checks needed (not trading live)
+
+**Why this works:**
+- Splits already happened in the past → yfinance retroactively adjusted all prices
+- Backtest sees smooth, continuous data (no "$400 → $200" jumps)
+- Example: AAPL 4-for-1 split (Aug 2020) divides all pre-2020 prices by 4
+
+**Current implementation:** ✅ Archived strategies already use `adjusted_close` column via pandas-ta
+
+### Stage 2+ (Paper/Live) — Active Checks (Required)
+
+**Problem:**
+```
+Day 1 (4:30 PM): Signal generated — Buy AAPL at $400
+Day 2 (9:30 AM): AAPL split 2-for-1 overnight → opens at $200
+                 Signal still says $400 → would buy $50 stock for $98!
+```
+
+**Four-layer protection:**
+
+**Layer 1: Entry validation (catches large gaps)**
+```python
+# Morning executor (9:25 AM)
+signal_entry = 400
+current_price = 200  # Post-split
+
+if abs(current_price - signal_entry) / signal_entry > 0.03:  # 50% deviation!
+    cancel(reason="Price gap >3% (possible split)")
+```
+
+This catches splits AFTER they happen via price deviation.
+
+**Layer 2: Corporate action checks (explicit detection)**
+```python
+# Morning executor (9:00 AM) — before Layer 1
+actions = broker.get_corporate_actions(symbol='AAPL', date=today)
+
+if actions:  # Split, merger, spin-off, etc.
+    cancel_all_signals(symbol='AAPL', reason=f"Corporate action: {actions[0].type}")
+```
+
+Proactive check using broker's corporate action feed (Alpaca, Alpha Vantage, IEX Cloud).
+
+**Layer 3: Post-fill validation (catch missed splits)**
+```python
+# After order fills
+expected_risk = signal.entry - signal.stop  # $400 - $380 = $20
+actual_risk = fill_price - signal.stop      # $200 - $380 = -$180 (INVALID!)
+
+if actual_risk <= 0:
+    alert("CRITICAL: Stop above entry - close position immediately")
+```
+
+If a split was missed, this detects invalid position sizing after the fact.
+
+**Layer 4: Universe filtering (avoid split-prone stocks)**
+```yaml
+# config/compliance.yaml
+exclude_conditions:
+  recent_split_days: 90          # Don't trade stocks that split in last 90 days
+  market_cap_min: 10_000_000_000 # Only large-caps (split less frequently)
+```
+
+Prevents signals from being generated for high-risk symbols.
+
+### Implementation Plan
+
+| Component | Priority | When | Status |
+|-----------|----------|------|--------|
+| Use adjusted_close | P0 | Lab | ✅ Done |
+| Quarterly refresh | P0 | Lab | ✅ Logged (D-017) |
+| Entry validation | P1 | Before Paper | ⏸️ Deferred (part of D-023) |
+| Corporate action checker | P1 | Before Paper | ⏸️ Deferred (new module) |
+| Post-fill validation | P2 | Before Paper | ⏸️ Deferred |
+| Universe filter | P3 | Before Live | ⏸️ Deferred |
+
+**New module (Paper/Live):**
+```python
+# src/serenity/system/corporate_actions.py (future)
+class CorporateActionChecker:
+    def check_pending_signals(self, signals) -> list[tuple[Signal, str]]:
+        """Returns signals with corporate actions detected."""
+        ...
+```
+
+**Rationale:**
+- Lab (backtesting): Adjusted prices are sufficient — all splits already reflected retroactively
+- Paper/Live: Splits happen in real-time — must actively check before executing signals
+- Four-layer defense in depth (entry validation + explicit checks + post-fill + filtering)
+- Quarterly refresh keeps backtests accurate as new splits occur
+
+**Data sources for corporate actions (Paper/Live):**
+- Alpaca: `/v2/corporate_actions` (free with account)
+- Alpha Vantage: `CORPORATE_ACTIONS` endpoint (free tier)
+- IEX Cloud: `/stock/{symbol}/corporate-actions` (paid)
+- Polygon.io: `/v3/reference/splits` (paid)
+
+**Alternative(s) considered:**
+- Rely on broker auto-adjustment of orders: Rejected — not all brokers do this reliably, time window issues
+- Only use entry validation (Layer 1): Rejected — catches splits after they happen, not proactive
+- Manual monitoring: Rejected — not scalable, human error prone
+
+**Trace:** Design doc `.worklogs/design/02-corporate-actions-handling.md`, `src/serenity/strategy/*/` (use of adjusted_close), D-017 (data refresh), D-023 (entry validation)
+
+---
+
+## D-026: Signal Allocation Strategy — No Backfill for Stage 1 (Option B)
+**Date:** 2026-03-02
+**Status:** CONFIRMED (upgrade to backfill deferred)
+**Context:** Two-step execution model has two validation stages: Level 1 (portfolio constraints at night) and Level 2 (execution validation in morning). If Level 2 rejects signals, capacity opens up. Should we backfill from rejected signals, or accept under-allocation?
+**Decision:** Use **Option B (no backfill)** for Stage 1. Accept occasional under-allocation. Upgrade to backfill (Option A) only if data shows chronic under-utilization (<70% avg) and capital grows (>$50k).
+
+**Problem statement:**
+
+```
+Night (4:30 PM):
+  - 10 signals generated
+  - Level 1: Heat cap allows 5 → approve best 5
+  - Save 5 as pending, discard other 5
+
+Morning (9:25 AM):
+  - Load 5 pending
+  - Level 2: 2 rejected (gaps) → execute 3
+
+Result: Under-allocated (capacity for 5, used 3)
+Question: Backfill from the discarded 5?
+```
+
+**Three options evaluated:**
+
+**Option A (Backfill):**
+- Save approved (5) + waitlist (top 10 backups)
+- Morning: If rejections occur, backfill from waitlist
+- Re-run Level 1 + Level 2 on backfill candidates
+- Complexity: High (waitlist storage, two-pass validation, heavy morning executor)
+- Utilization: 90-95% (optimal)
+
+**Option B (No Backfill):**
+- Save approved (5) only, discard rejected
+- Morning: Execute validated signals (3), accept under-allocation
+- No backfill logic
+- Complexity: Low (single-pass, lightweight morning executor)
+- Utilization: 70-85% (good enough for Stage 1)
+
+**Option C (Deferred Allocation):**
+- Night: Save all candidates (10), no Level 1 selection yet
+- Morning: Level 2 first → Level 1 on survivors → execute best 5
+- Heavy morning executor (runs full Level 1 at 9:25 AM)
+- Complexity: Medium
+- Utilization: 90-95%
+
+**Why Option B for Stage 1:**
+
+**1. Tomorrow comes quickly** — Under-allocation on one day is not catastrophic:
+```
+Mon: Execute 3/5 (under-allocated)
+Tue: Generate 12 new signals, execute 4/5
+Wed: Execute 5/5 (full)
+
+Weekly avg: 80% utilization (only 20% idle)
+```
+
+Single-day under-allocation is statistical noise over weeks/months.
+
+**2. Capital efficiency over time, not per day** — For swing strategies with overlapping positions:
+```
+Typical week (5R heat cap):
+Mon: Open 3 (3R deployed)
+Tue: Open 2 (5R deployed — AT CAP)
+Wed: No capacity (5R deployed)
+Thu: 1 closes, open 1 (5R deployed — AT CAP)
+Fri: 2 close, open 2 (5R deployed — AT CAP)
+
+Avg heat: 4.4R / 5R = 88% deployed
+```
+
+By mid-week, typically at or near heat cap. Monday's under-allocation is irrelevant.
+
+**3. Stage 1 constraints:**
+- Capital: $5k-$15k (small)
+- Max positions: ~5 concurrent (at 1% R)
+- Universe: S&P 500 (500 stocks → plenty of signals)
+- Strategy: Swing (5-15 day holds → high turnover)
+- Signal frequency: 8-12/day (high)
+
+**Result:** Backfill gains 1-2 extra trades/day (~5-10% better utilization) = ~$100/year on $10k account. Not worth the complexity.
+
+**4. When backfill actually matters:**
+- Low signal frequency (positional, 1-2/week) ❌ Not Stage 1
+- Small universe (50 stocks, limited opportunities) ❌ Not Stage 1
+- Large capital (>$100k, 5% = $5k/year impact) ❌ Not Stage 1
+- Low rejection rate (<5%, backfill rarely helps) ⚠️ Unknown yet
+
+**5. Complexity vs benefit:**
+- Backfill adds: ~200-300 LOC (prioritizer, backfill logic, tests), heavy morning executor, cascading edge cases
+- Backfill gains: 5-10% better utilization on $10k = $100/year
+- **Not justified for Stage 1 (learning phase)**
+
+**Implementation (Option B):**
+
+**Night scanner (4:30 PM):**
+```python
+# Generate signals → filter → prioritize → risk eval
+approved = risk_engine.evaluate_all(ranked_signals)
+
+# Save approved only (no waitlist)
+db.save_pending_signals(approved)
+# Rejected signals discarded permanently
+```
+
+**Morning executor (9:25 AM):**
+```python
+# Load pending → corporate actions → Level 2 validation
+validated = validate_all(pending_signals)
+
+# Execute (no backfill)
+execute_orders(validated)
+# If under-allocated, accept it — tomorrow fills the gap
+```
+
+**Monitoring (trigger for upgrade):**
+```python
+# Track in daily portfolio snapshot
+daily_utilization = actual_heat_r / max_heat_r
+
+# After 90 days
+avg_utilization = mean(daily_utilization)
+
+if avg_utilization < 0.70:  # <70% for 3 months
+    logger.warning("Chronic under-utilization - consider backfill (Option A)")
+```
+
+**Upgrade conditions (all must be met):**
+1. Capital grows to >$50k (meaningful $$ impact)
+2. Data shows chronic under-utilization (<70% avg for 3+ months)
+3. Signal frequency stays high (8-12/day)
+4. Rejection rate is significant (>20%)
+
+**If all met → implement Option A** (backfill with waitlist). Otherwise stay with Option B.
+
+**New component required (regardless of backfill choice):**
+
+`SignalPrioritizer` — ranks signals when more generated than can be executed:
+- Scores signals (strength + R:R ratio + confluence)
+- Filters earnings announcements (within 3-day window)
+- Dedups symbols (if multiple strategies signal same symbol, pick best)
+- Filters existing positions (don't signal symbols already held)
+
+```python
+# src/serenity/portfolio/prioritizer.py (new module)
+class SignalPrioritizer:
+    def prioritize(self, signals, portfolio_state) -> list[Signal]:
+        scored = self._score_signals(signals)
+        filtered = self._filter_earnings(scored)
+        deduped = self._dedup_symbols(filtered, portfolio_state)
+        return sorted(deduped, key=score, reverse=True)
+```
+
+This component runs at Level 1 (night) to select which 5 of 10 signals to approve.
+
+**Rationale:**
+- Stage 1 = simplicity > optimization (learning phase, small capital)
+- Daily under-allocation smooths out over weeks (not catastrophic)
+- Tomorrow's scan fills empty slots (high signal frequency)
+- Backfill is premature optimization for $10k account ($100/year gain vs 2 weeks dev time)
+- Data-driven upgrade path: track utilization, upgrade only if chronic problem
+
+**Alternative(s) considered:**
+- Option A (backfill): Rejected for Stage 1 — too complex, marginal benefit
+- Option C (deferred allocation): Rejected — heavy morning executor, time pressure at 9:25 AM
+
+**Trace:** Design doc `.worklogs/design/03-signal-allocation-backfill.md`, D-023 (two-step execution), D-022 (universal rules layering)
+
+---
+
+## D-027: Strategy Directory Structure — Subdirectories for Cohesion
+**Date:** 2026-03-02
+**Status:** CONFIRMED
+**Context:** Strategies are first-class entities (concept + code + config + tests). Current structure scatters components across 3 directories (src/, config/, tests/). Should we organize as self-contained modules with all components in one place?
+**Decision:** Use **hybrid approach** — strategy subdirectories under `src/serenity/strategies/` with README + code + configs co-located. Tests stay in `tests/` (Python convention).
+
+**Current structure (scattered):**
+```
+src/serenity/strategy/
+  ├── pullback.py
+  └── breakout.py
+config/strategies/
+  ├── pullback.yaml
+  └── pullback_aggressive.yaml
+tests/strategy/
+  └── test_pullback.py
+```
+
+**New structure (cohesive):**
+```
+src/serenity/strategies/
+  ├── base.py
+  ├── registry.py
+  ├── pullback/
+  │   ├── __init__.py
+  │   ├── README.md               # Draft (hypothesis in plain English)
+  │   ├── strategy.py             # Implementation
+  │   ├── config.yaml             # Base config
+  │   ├── config_aggressive.yaml  # Variation 1
+  │   └── config_conservative.yaml # Variation 2
+  └── breakout/
+      ├── README.md
+      ├── strategy.py
+      └── config.yaml
+
+tests/strategies/
+  ├── pullback/
+  │   └── test_strategy.py
+  └── breakout/
+      └── test_strategy.py
+```
+
+**Key benefits:**
+
+**1. Cohesion** — All strategy components in one directory:
+```bash
+$ ls src/serenity/strategies/pullback/
+README.md               # What is this strategy? (plain English draft)
+strategy.py             # How is it implemented?
+config.yaml             # What are the parameters?
+config_aggressive.yaml  # What variations exist?
+```
+
+One directory, complete picture. No jumping between `src/`, `config/`, `tests/`.
+
+**2. README as Draft (Tier 0)** — Before any code, articulate hypothesis in plain English:
+```markdown
+# pullback/README.md
+
+## Hypothesis
+Buy pullbacks to 20 MA in uptrends when RSI shows strength.
+
+## Entry: Price > 50 MA, touched 20 MA, RSI 40-60
+## Stop: 1.5 ATR below entry
+## Target: 2.5R
+
+## Variations
+- Aggressive: RSI 30-70, target 3.0R
+- Conservative: RSI 45-55, target 2.0R
+```
+
+This IS the draft. Forces clear thinking before coding. Ties to D-015 (Three Tiers).
+
+**3. Config co-location** — Multiple YAML variants live next to the code they configure:
+```
+pullback/
+  ├── config.yaml              # Base (balanced)
+  ├── config_aggressive.yaml   # Higher R, wider RSI
+  └── config_conservative.yaml # Lower R, tighter RSI
+```
+
+Immediately clear these are versions of the same strategy.
+
+**4. Git history is meaningful** — Full strategy evolution in one log:
+```bash
+$ git log src/serenity/strategies/pullback/
+# Shows: draft changes, code evolution, config tweaks, all cohesive
+```
+
+vs scattered (3 separate files, hard to see full story).
+
+**5. Shareability** — Distribute strategies as self-contained modules:
+```bash
+$ tar -czf pullback_strategy.tar.gz src/serenity/strategies/pullback/
+# Recipient gets: concept, code, configs, all self-contained
+```
+
+**6. Mental model alignment**
+- How you think: "Working on pullback strategy"
+- What you do: `cd src/serenity/strategies/pullback/`
+
+**Import paths (clean):**
+```python
+# Before:
+from serenity.strategy.pullback import Pullback
+
+# After:
+from serenity.strategies.pullback import Pullback
+
+# Implementation in __init__.py:
+from .strategy import Pullback
+```
+
+**Config loading (updated):**
+```python
+# Old: config_dir / "strategies" / "*.yaml"
+# New: strategies_src_dir / "*" / "config*.yaml"
+
+for strategy_dir in strategies_src_dir.iterdir():
+    if strategy_dir.is_dir() and strategy_dir.name not in ['__pycache__', 'archive']:
+        for config_file in strategy_dir.glob("config*.yaml"):
+            config = load_yaml(config_file)
+            strategies[config['name']] = config
+```
+
+Configs now loaded from strategy subdirectories (not separate `config/` dir).
+
+**README.md template (living document):**
+```markdown
+# Strategy: [Name]
+**Status:** Draft | Development | Lab | Paper | Live
+
+## Hypothesis
+[What edge? Why does it work?]
+
+## Entry Conditions
+1. [Condition 1]
+2. [Condition 2]
+
+## Exit Rules
+**Stop:** [Method]
+**Target:** [Method]
+
+## Parameters
+| Param | Base | Aggressive | Conservative |
+|-------|------|------------|--------------|
+| ...   | ...  | ...        | ...          |
+
+## Iteration Log
+### 2026-03-05: Initial draft
+[Notes]
+### 2026-03-10: Backtest results
+[Findings]
+```
+
+This becomes the **living document** — updated as strategy evolves through Draft → Lab → Paper → Live.
+
+**Migration:**
+1. Create `src/serenity/strategies/` (plural)
+2. Move `base.py`, `registry.py` from old `strategy/`
+3. For each new strategy: create subdirectory with README + strategy.py + config*.yaml
+4. Update config loader to scan subdirectories
+5. Update imports: `serenity.strategy` → `serenity.strategies`
+6. Tests mirror structure in `tests/strategies/`
+
+**Trade-offs accepted:**
+- Config loader slightly more complex (scan subdirs, not just top-level *.yaml)
+- Small refactor (move files, update imports)
+- Tests stay in separate `tests/` (Python convention) — could co-locate if desired
+
+**Alternative considered:**
+- Root-level `strategies/` (not under `src/`): Rejected — breaks Python package structure, awkward import paths
+- Keep scattered structure: Rejected — cohesion > convention for self-contained strategy modules
+- Co-locate tests in strategy subdirs: Deferred — unconventional but possible (configure pytest)
+
+**Rationale:**
+- Strategies are first-class entities (not just "code files") — deserve self-contained organization
+- README as draft forces clear hypothesis before coding (prevents premature implementation)
+- Config co-location makes variations explicit (easy to see/compare parameter differences)
+- Git history becomes meaningful (full strategy story in one log)
+- Solo developer + personal trading system = cohesion > convention
+- Python package structure preserved (valid imports, IDE support)
+
+**Implementation priority:** Apply to next new strategy onboarding. Archive old strategies remain as-is (already in `archive/`).
+
+**Trace:** Design doc `.worklogs/design/04-strategy-directory-structure.md`, D-015 (Three tiers — README = Tier 0)
+
+---
+
+---
+
+## D-028: Two-tier module organization (strategies vs infrastructure)
+**Date:** 2026-03-02
+**Status:** CONFIRMED
+**Context:** After deciding on self-contained strategy subdirectories (D-027), question arose: should we extend this pattern to all modules (risk, backtest, data, etc.) for "mental mapping"?
+
+**Decision:** Two-tier approach — strategies get self-contained subdirectories, infrastructure modules get README.md only
+
+**Tier 1 (Strategies):**
+```
+src/serenity/strategies/
+  ├── pullback/
+  │   ├── README.md (draft)
+  │   ├── strategy.py
+  │   └── config*.yaml
+  └── breakout/
+```
+
+**Tier 2 (Infrastructure):**
+```
+src/serenity/risk/
+  ├── README.md         # Module overview only
+  ├── engine.py
+  └── ...
+
+config/risk.yaml        # Global configs stay here
+tests/risk/             # Tests stay here
+```
+
+**Rationale:**
+
+**Strategies ≠ Infrastructure:**
+
+1. **Strategies multiply** (5-10+ in production) → organization matters
+   - Infrastructure is singleton (1 risk engine, 1 backtest) → less critical
+
+2. **Strategies are independent** (own lifecycle, can deploy separately)
+   - Infrastructure is tightly coupled (backtest calls risk, risk calls data)
+
+3. **Strategy configs are instance-specific** (pullback.yaml, breakout.yaml)
+   - Infrastructure configs are global (risk.yaml applies to all strategies)
+
+4. **Mental mapping strong for strategies** ("working on pullback" → `cd pullback/`)
+   - Mental mapping weak for infrastructure ("fixing risk" → `cd risk/` — already matches)
+
+**README.md for infrastructure provides mental mapping benefit without breaking Python conventions:**
+- Documentation co-located with code
+- No custom pytest config needed
+- No import path changes
+- Zero complexity overhead
+
+**Alternative(s) considered:**
+- **Extend subdirectory pattern to all modules:** Rejected — breaks Python conventions (tests in src/, global configs co-located with modules) for minimal gain. Config semantics wrong (global config shouldn't live in module subdirectory).
+- **Keep infrastructure as-is (no READMEs):** Considered — but READMEs provide documentation benefit at zero cost
+- **Microservices now:** Rejected — too early. Stage 1-2 = monolith. Stage 3 (cloud, $100k+) may extract services, but that's deployment architecture (not codebase organization)
+
+**Implementation:**
+1. Add README.md to each infrastructure module (core, data, risk, backtest, analytics, journal, universe)
+2. Apply strategy subdirectories to new strategies only (per D-027)
+3. Keep global configs in `config/`
+4. Keep tests in `tests/` (mirror src/ structure)
+
+**Key insight:** Not all modules are created equal. Strategies are first-class entities with independent lifecycles. Infrastructure modules are interconnected system components. Organize accordingly.
+
+**Trace:** Design doc `.worklogs/design/05-module-organization-strategies-vs-infrastructure.md`, D-027 (Strategy directory structure)
+
+---
+
 ## Template for New Decisions
 
 ```markdown

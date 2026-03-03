@@ -1,18 +1,22 @@
 # Serenity Project Overview
 
-**Last Updated:** 2026-02-17 01:00
+**Last Updated:** 2026-03-02 17:35
 
 ---
 
 ## Quick Links
 
-- **Latest Status:** [2026-02-17-0100-session3-mean-reversion](checkpoints/2026-02-17-0100-session3-mean-reversion.md) ✅ **MEAN REVERSION IMPLEMENTED - 303 TESTS**
+- **Latest Status:** [2026-03-02-173500-codebase-reorganization](checkpoints/2026-03-02-173500-codebase-reorganization.md) 🏗️ **MAJOR CODEBASE REORGANIZATION - CLI RENAME + MODULE GROUPING**
+- **Previous:** [2026-03-02-140000-module-reorg-and-readmes](checkpoints/2026-03-02-140000-module-reorg-and-readmes.md) 📚 **MODULE REORG + INFRASTRUCTURE DOCS - D-027, D-028**
+- **Previous:** [2026-03-02-121236-signal-allocation](checkpoints/2026-03-02-121236-signal-allocation.md) 🎯 **SIGNAL ALLOCATION DECIDED - 13 DECISIONS TOTAL**
+- **Previous:** [2026-03-02-100504-architecture-deep-dive](checkpoints/2026-03-02-100504-architecture-deep-dive.md) 📐 **ARCHITECTURE DEFINED - 12 NEW DECISIONS**
 - **Previous:** [2026-02-16-1045-session2-breakout-implementation](checkpoints/2026-02-16-1045-session2-breakout-implementation.md) ⚠️ **BREAKOUT STRATEGY IMPLEMENTED - TUNING ISSUE DISCOVERED**
 - **Multi-Strategy Plan:** [plans/03-multi-strategy-plan.md](plans/03-multi-strategy-plan.md) 📋 **SESSIONS 2-8 ROADMAP**
 - **Session 1 Results:** [2026-02-16-first-backtest-findings](checkpoints/2026-02-16-first-backtest-findings.md) 📊 **FIRST BACKTEST COMPLETE**
 - **Market Regime Analysis:** [2026-02-16-market-regime-analysis](checkpoints/2026-02-16-market-regime-analysis.md) 🎯 **STRATEGY BEHAVIOR ACROSS 5 PERIODS**
 - **Decisions Log:** [01-decisions-log.md](01-decisions-log.md)
 - **Phase 1 Architecture:** [architecture/01-phase1-architecture.md](architecture/01-phase1-architecture.md)
+- **Environment Model:** [architecture/02-environment-model.md](architecture/02-environment-model.md) 🏗️ **LAB/PAPER/LIVE**
 - **Thesis Index:** [../docs/thesis/00_INDEX.md](../docs/thesis/00_INDEX.md)
 
 ---
@@ -26,12 +30,11 @@
 
 ---
 
-## Current Status (as of 2026-02-16 10:45)
+## Current Status (as of 2026-03-01)
 
-**Phase:** Phase 2 - Validation & Enhancement
-**Progress:** Session 2 complete (Breakout strategy implemented)
-**Total Code:** 1,599 statements + 241 (Breakout) + ~5,000 lines tests + 2 CLI scripts
-**Status:** ⚠️ **BREAKOUT IMPLEMENTED - PARAMETER TUNING NEEDED**
+**Phase:** Phase 2 - Fresh Strategy Onboarding
+**Progress:** Learning-phase strategies archived, framework ready for new strategies
+**Status:** 🗄️ **CLEAN SLATE — FRAMEWORK INTACT, NO ACTIVE STRATEGIES**
 
 **Completed Modules:**
 - ✅ Core foundation (models, enums, events, time utils)
@@ -154,12 +157,21 @@
 ```
 serenity/
 ├── CLAUDE.md              # Project instructions for AI assistant
-├── docs/thesis/           # Investment thesis & framework (8 docs)
+├── docs/                  # Documentation
+│   ├── thesis/            # Investment thesis & framework (8 docs)
+│   └── ai-chats/          # AI conversation archives
 ├── .worklogs/             # Living knowledge base
 ├── config/                # YAML configuration files
-├── src/serenity/          # Main package (3,416 LOC)
-├── tests/                 # Test suite (skeleton only)
-├── scripts/               # CLI entry points (empty)
+├── src/serenity/          # Main package (grouped modules)
+│   ├── core/              # Foundation layer
+│   ├── config/            # Configuration system
+│   ├── platform/          # Infrastructure (data, journal)
+│   ├── domain/            # Business logic (strategies, risk, signals, universe)
+│   ├── execution/         # Execution environments (backtest, brokers)
+│   └── analytics/         # Reporting and charts
+├── tests/                 # Test suite (mirrors src/)
+├── cli/                   # Command-line tools
+├── archive/               # Archived strategies
 ├── data/                  # Local data storage
 └── notebooks/             # Jupyter research notebooks
 ```
@@ -170,7 +182,7 @@ serenity/
 
 Per [architecture/01-phase1-architecture.md](architecture/01-phase1-architecture.md):
 
-> Can run a complete backtest of SwingTrend on 5 years of data, walk-forward test it, and generate a full performance report for Gate 1 valuation.
+> Can run a complete backtest of SwingTrend on 5 years of data, walk-forward test it, and generate a full performance report for Lab Validation (Backtest phase).
 
 **Achievement Status:**
 - ✅ Complete backtest engine (event-driven, 86% coverage)
