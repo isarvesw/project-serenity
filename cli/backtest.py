@@ -18,29 +18,16 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
 from serenity.analytics.charts import plot_backtest_results
 from serenity.analytics.reports import format_metrics_report
-from serenity.backtest.engine import BacktestEngine
-from serenity.backtest.simulator import FillSimulator
+from serenity.execution.backtest.engine import BacktestEngine
+from serenity.execution.backtest.simulator import FillSimulator
 from serenity.config.loader import load_config
-from serenity.data.providers.yfinance_provider import YFinanceProvider
-from serenity.data.storage import DataStore
-from serenity.data.serving import DataService
-from serenity.risk.engine import RiskEngine
-from serenity.strategy.breakout import Breakout
-from serenity.strategy.mean_reversion import MeanReversion
-from serenity.strategy.swing_trend import SwingTrend
-
+from serenity.platform.data.providers.yfinance_provider import YFinanceProvider
+from serenity.platform.data.storage import DataStore
+from serenity.platform.data.serving import DataService
+from serenity.domain.risk.engine import RiskEngine
 # Registry mapping config names to strategy classes.
 # Add new strategies here as they are implemented.
-STRATEGY_CLASSES = {
-    "swing_trend": SwingTrend,
-    "swing_trend_relaxed": SwingTrend,
-    "swing_trend_test": SwingTrend,
-    "breakout": Breakout,
-    "breakout_relaxed": Breakout,
-    "breakout_no_adx": Breakout,
-    "breakout_minimal": Breakout,
-    "mean_reversion": MeanReversion,
-}
+STRATEGY_CLASSES = {}
 
 
 def setup_logging(level: str = "INFO") -> None:
