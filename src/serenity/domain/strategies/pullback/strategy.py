@@ -18,6 +18,7 @@ from serenity.config.models import StrategyConfig
 from serenity.core.enums import Direction
 from serenity.core.models import Signal
 from serenity.domain import Strategy
+from serenity.domain.universe.sectors import load_sector_map
 
 
 class PullbackStrategy(Strategy):
@@ -39,6 +40,7 @@ class PullbackStrategy(Strategy):
         """
         self._config = config
         self._params = config.parameters
+        self._sector_map = load_sector_map()
 
         # Validate required parameters
         self._validate_parameters()
@@ -328,6 +330,7 @@ class PullbackStrategy(Strategy):
             timestamp=datetime.combine(as_of_date, datetime.min.time()),
             strength=strength,
             metadata={
+                "sector": self._sector_map.get(symbol, "UNKNOWN"),
                 "pullback_method": pullback_info["method"],
                 "consecutive_down": pullback_info["consecutive_down"],
                 "pullback_pct": pullback_info["pullback_pct"],

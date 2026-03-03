@@ -46,6 +46,7 @@ class Position:
     risk_amount: float
     status: PositionStatus
     current_stop: float | None = None
+    metadata: dict = field(default_factory=dict, compare=False)
 
 
 @dataclass(frozen=True)

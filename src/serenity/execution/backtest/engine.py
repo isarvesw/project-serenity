@@ -288,6 +288,7 @@ class BacktestEngine:
             risk_amount=order.risk_amount,
             status=PositionStatus.OPEN,
             current_stop=order.signal.stop_price,
+            metadata=dict(order.signal.metadata),
         )
         portfolio.open_positions[position.position_id] = position
         portfolio.cash -= order.shares * fill.fill_price + fill.commission

@@ -96,14 +96,7 @@ class ExposureTracker:
             strategy_counts[pos.strategy] += 1
             direction_counts[pos.direction.value] += 1
 
-            # Sector is optional metadata; fall back to "UNKNOWN".
-            sector = pos.symbol  # placeholder -- real sector lookup later
-            if hasattr(pos, "metadata") and isinstance(
-                getattr(pos, "metadata", None), dict
-            ):
-                sector = pos.metadata.get("sector", "UNKNOWN")  # type: ignore[union-attr]
-            else:
-                sector = "UNKNOWN"
+            sector = pos.metadata.get("sector", "UNKNOWN") if pos.metadata else "UNKNOWN"
             sector_counts[sector] += 1
 
         # Normalize heat to R-units (see docstring).
