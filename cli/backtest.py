@@ -25,9 +25,15 @@ from serenity.platform import YFinanceProvider
 from serenity.platform import DataStore
 from serenity.platform import DataService
 from serenity.domain import RiskEngine
+from serenity.domain.strategies.pullback import PullbackStrategy
+
 # Registry mapping config names to strategy classes.
 # Add new strategies here as they are implemented.
-STRATEGY_CLASSES = {}
+STRATEGY_CLASSES = {
+    "pullback": PullbackStrategy,
+    "pullback_minimal": PullbackStrategy,
+    "pullback_filtered": PullbackStrategy,
+}
 
 
 def setup_logging(level: str = "INFO") -> None:
