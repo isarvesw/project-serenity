@@ -9,8 +9,8 @@ from datetime import date
 
 import pandas as pd
 
-from serenity.execution import MetricsCalculator, PerformanceMetrics
-from serenity.execution import FillResult, FillSimulator
+from serenity.execution.backtest.metrics import MetricsCalculator, PerformanceMetrics
+from serenity.execution.backtest.simulator import FillResult, FillSimulator
 from serenity.config.models import BacktestConfig, RiskConfig
 from serenity.core.enums import Direction, ExitReason, OrderType, PositionStatus
 from serenity.core.models import Order, Position, Signal, Trade

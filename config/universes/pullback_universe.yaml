@@ -7,14 +7,14 @@ name: pullback_universe
 base: liquid_universe  # Inherit all filters and denylist from liquid_universe
 
 # Additional filters specific to pullback strategy
-filters:
-  # No additional filters for now (just use liquid universe)
-  # Future enhancements could include:
-  # min_relative_strength: 1.0      # Only stocks outperforming index
-  # exclude_sectors: [utilities]     # Avoid slow-moving sectors
-  # min_adx: 15                      # Pre-filter for trending stocks
+# Currently using liquid_universe filters as-is
+# Future enhancements could include:
+# filters:
+#   min_relative_strength: 1.0      # Only stocks outperforming index
+#   exclude_sectors: [utilities]     # Avoid slow-moving sectors
+#   min_adx: 15                      # Pre-filter for trending stocks
 
 # Strategy-specific denylist (in addition to base denylist)
-denylist:
-  # Add any tickers that are problematic specifically for pullback strategy
-  # (Will be merged with liquid_universe denylist)
+# Currently no additional exclusions beyond liquid_universe
+# denylist:
+#   - "TICKER"  # Add problematic tickers here

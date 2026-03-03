@@ -98,7 +98,8 @@ class PullbackStrategy(Strategy):
 
         for symbol, df in data.items():
             # Filter data up to as_of_date
-            df = df[df["date"] <= pd.Timestamp(as_of_date)].copy()
+            # Note: date column is datetime.date, as_of_date is also datetime.date
+            df = df[df["date"] <= as_of_date].copy()
 
             if len(df) < self.required_lookback_days:
                 continue  # Not enough data

@@ -8,8 +8,8 @@ from datetime import date, timedelta
 
 import pandas as pd
 
-from serenity.execution import BacktestEngine, BacktestResult
-from serenity.execution import FillSimulator
+from serenity.execution.backtest.engine import BacktestEngine, BacktestResult
+from serenity.execution.backtest.simulator import FillSimulator
 from serenity.config.models import BacktestConfig, RiskConfig, WalkForwardConfig
 from serenity.domain import RiskEngine
 from serenity.domain import Strategy

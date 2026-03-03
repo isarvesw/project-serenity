@@ -28,7 +28,14 @@
       "Bash(pip3 show:*)",
       "Bash(ls:*)",
       "Bash(cat:*)",
-      "Bash(git reset:*)"
+      "Bash(git reset:*)",
+      "Bash(command -v:*)",
+      "Bash(brew list:*)",
+      "Bash(brew:*)",
+      "Bash(/usr/local/opt/python@3.13/bin/python3:*)",
+      "Bash(/usr/local/opt/python@3.13/bin/python3.13:*)",
+      "Bash(source:*)",
+      "Bash(pip install:*)"
     ]
   }
 }
