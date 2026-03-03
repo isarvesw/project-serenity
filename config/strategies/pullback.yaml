@@ -1,0 +1,103 @@
+# Pullback Strategy - Base Configuration
+# Balanced variant (between minimal and filtered)
+# Use this as starting point, or use pullback_minimal.yaml / pullback_filtered.yaml
+
+name: pullback
+enabled: true
+universe: pullback_universe
+instrument_mode: stocks_only
+
+# Strategy parameters
+parameters:
+  # Trend filter
+  ma_period: 100              # Moving average period for trend (50-200)
+  ma_slope_min_periods: 20    # Periods to check MA slope
+
+  # Pullback detection (both conditions are OR'ed)
+  min_down_days: 3            # Minimum consecutive down days (2-5)
+  max_down_days: 7            # Maximum consecutive down days (5-10)
+  min_pullback_pct: 0.03      # Minimum pullback from 20-day high: 3% (0.02-0.05)
+  max_pullback_pct: 0.08      # Maximum pullback from 20-day high: 8% (0.05-0.12)
+
+  # Entry confirmation
+  entry_trigger: prior_day_high  # prior_day_high | reversal_candle
+
+  # Optional filters (set to null to disable)
+  use_adx_filter: false       # Enable ADX trending filter
+  adx_min: 20                 # Minimum ADX (if enabled)
+  use_rsi_filter: false       # Enable RSI pullback filter
+  rsi_min: 40                 # Minimum RSI (if enabled)
+  rsi_max: 50                 # Maximum RSI (if enabled)
+
+  # Lookback for indicators
+  lookback_days: 120          # Days of history needed (max of all periods)
+
+# Entry rules
+entry_rules:
+  min_volume: 1000000        # Minimum average volume
+  max_spread_pct: 0.005      # Maximum bid-ask spread: 0.5%
+  avoid_earnings: true       # Skip if earnings within 3 days
+
+  # Position limits (handled by risk engine, but can specify strategy-level)
+  max_positions_per_sector: null  # null = no limit
+
+# Stop rules
+stop_rules:
+  method: pullback_low       # pullback_low | atr_based
+
+  # For pullback_low method
+  buffer_atr_multiple: 0.2   # Buffer below pullback low (0.1-0.5 ATR)
+
+  # For atr_based method (if enabled)
+  atr_multiple: 1.2          # Stop distance in ATR units (1.0-2.0)
+  atr_period: 14             # ATR calculation period
+
+# Exit rules
+exit_rules:
+  # Primary target
+  primary_target_r: 2.5      # R-multiple for first exit (2.0-3.0)
+
+  # Trailing stop (after target hit)
+  use_trailing_stop: false   # Enable trailing stop after target
+  trailing_method: atr       # atr | higher_low
+  trailing_atr_multiple: 1.0 # Distance for ATR trail (0.5-1.5)
+
+  # Time-based exit
+  max_hold_days: 15          # Exit if position open longer (10-20)
+
+  # End-of-day exit rule
+  exit_eod_if_below_stop: false  # Exit at close if below stop (vs next day open)
+
+# -------------------------------------------------------------------
+# Enhanced Version (Optional - uncomment to use indicator filters)
+# -------------------------------------------------------------------
+
+# parameters:
+#   # Trend filter (enhanced)
+#   ma_period: 50              # Shorter MA for swing trades
+#   ma_long_period: 100        # Longer MA for trend confirmation
+#   use_dual_ma: true          # Require 50 MA > 100 MA
+#   use_adx_filter: true       # Enable ADX
+#   adx_min: 20
+#
+#   # Pullback to MA (instead of down days)
+#   pullback_to_ma: 20         # Pull back to 20 MA
+#   use_rsi_filter: true       # Enable RSI
+#   rsi_min: 40
+#   rsi_max: 50
+#
+#   # Entry trigger
+#   entry_trigger: reversal_candle  # Wait for bullish reversal
+
+# entry_rules:
+#   # Additional quality filters
+#   min_relative_strength: 1.0     # Stock outperforming SPY
+#   avoid_parabolic: true          # Skip stocks >20% in 10 days
+
+# stop_rules:
+#   method: atr_based              # Use ATR-based stops
+#   atr_multiple: 1.2
+
+# exit_rules:
+#   use_trailing_stop: true        # Enable trailing
+#   trailing_method: higher_low    # Trail below swing lows
