@@ -24,7 +24,8 @@ from serenity.config.loader import load_config
 from serenity.platform import YFinanceProvider
 from serenity.platform import DataStore
 from serenity.platform import DataService
-from serenity.domain import RiskEngine
+from serenity.domain import RiskEngine, UniverseBuilder
+from serenity.domain.universe.builder import load_universe_config
 from serenity.domain.strategies.pullback import PullbackStrategy
 
 # Registry mapping config names to strategy classes.
@@ -62,12 +63,18 @@ def parse_args() -> argparse.Namespace:
         ),
     )
 
-    parser.add_argument(
+    symbol_group = parser.add_mutually_exclusive_group()
+    symbol_group.add_argument(
         "--symbols",
         type=str,
         nargs="+",
-        default=["AAPL", "MSFT", "GOOGL", "TSLA", "AMZN"],
-        help="List of stock symbols to backtest",
+        help="Explicit list of symbols to backtest",
+    )
+    symbol_group.add_argument(
+        "--universe",
+        type=str,
+        help="Universe config name — uses locally available data filtered by "
+             "universe rules (e.g. liquid_sp500). Recommended for production-like runs.",
     )
 
     parser.add_argument(
@@ -189,12 +196,10 @@ def main() -> int:
         logger.error(f"Invalid date format: {e}")
         return 1
 
-    mode = args.strategy if args.strategy else "all enabled"
     logger.info("=" * 60)
     logger.info("SERENITY BACKTEST RUNNER")
     logger.info("=" * 60)
-    logger.info(f"Strategy: {mode}")
-    logger.info(f"Symbols: {args.symbols}")
+    logger.info(f"Strategy: {args.strategy or 'all enabled'}")
     logger.info(f"Date Range: {start_date} to {end_date}")
     logger.info(f"Config Dir: {args.config_dir}")
     logger.info("")
@@ -207,28 +212,45 @@ def main() -> int:
         logger.error(f"Failed to load config: {e}")
         return 1
 
-    # Enforce system-wide restricted symbols
+    # Initialize data layer early — needed for universe resolution
+    project_root = Path(__file__).parent.parent
+    paths = config.settings.paths.resolve(project_root)
+    provider = YFinanceProvider()
+    store = DataStore(clean_dir=paths.clean_dir, db_path=paths.db_path)
+    data_service = DataService(provider=provider, store=store)
+
+    # Resolve symbol list — universe-driven or explicit
     restricted = set(config.restricted.symbols)
-    if restricted:
-        removed = [s for s in args.symbols if s in restricted]
-        if removed:
-            logger.warning(f"Excluded restricted symbols: {removed}")
-        args.symbols = [s for s in args.symbols if s not in restricted]
+    if args.universe:
+        logger.info(f"Resolving symbols from universe '{args.universe}'...")
+        universe_cfg = load_universe_config(args.universe, args.config_dir)
+        builder = UniverseBuilder(data_service, restricted_symbols=list(restricted))
+        args.symbols = builder.build_from_available(universe_cfg)
+        if not args.symbols:
+            logger.error(
+                f"Universe '{args.universe}' produced no symbols. "
+                "Run cli/ingest.py --universe first."
+            )
+            return 1
+        logger.info(f"Universe resolved: {len(args.symbols)} symbols")
+    elif args.symbols:
+        # Explicit list — still enforce restrictions
+        if restricted:
+            removed = [s for s in args.symbols if s in restricted]
+            if removed:
+                logger.warning(f"Excluded restricted symbols: {removed}")
+            args.symbols = [s for s in args.symbols if s not in restricted]
+    else:
+        logger.error("Specify --symbols or --universe. Example: --universe liquid_sp500")
+        return 1
+
+    logger.info(f"Symbols: {len(args.symbols)}")
 
     # Resolve strategies
     logger.info("Resolving strategies...")
     strategies = resolve_strategies(args, config, logger)
     if strategies is None:
         return 1
-
-    # Initialize data layer
-    logger.info("Initializing data layer...")
-    project_root = Path(__file__).parent.parent
-    paths = config.settings.paths.resolve(project_root)
-
-    provider = YFinanceProvider()
-    store = DataStore(clean_dir=paths.clean_dir, db_path=paths.db_path)
-    data_service = DataService(provider=provider, store=store)
 
     # Ingest data if requested.
     # Extend the ingest start date to cover the lookback buffer so indicators

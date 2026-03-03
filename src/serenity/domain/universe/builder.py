@@ -151,9 +151,17 @@ class UniverseBuilder:
         self._data_service = data_service
         self._restricted = set(restricted_symbols or [])
 
-    def build(self, config: UniverseConfig) -> list[str]:
-        """Build a filtered universe from config. Returns list of symbols."""
-        symbols = get_base_list(config.source.base_list)
+    def build(self, config: UniverseConfig, symbols: list[str] | None = None) -> list[str]:
+        """Build a filtered universe from config. Returns list of symbols.
+
+        Args:
+            config: Universe configuration with filters and denylist.
+            symbols: Pre-filtered symbol list to use instead of expanding from
+                     config.source. Used by build_from_available() to avoid
+                     re-expanding to the full base list.
+        """
+        if symbols is None:
+            symbols = get_base_list(config.source.base_list)
         logger.info(f"Building universe '{config.name}' from {len(symbols)} base symbols")
 
         # Apply system-wide restrictions first (compliance/legal)
@@ -194,7 +202,11 @@ class UniverseBuilder:
         return filtered
 
     def build_from_available(self, config: UniverseConfig) -> list[str]:
-        """Build universe using only locally available data."""
+        """Build universe using only locally available data.
+
+        Filters the base list to symbols with local data before applying
+        universe filters. Use this for backtesting after ingestion.
+        """
         available = set(self._data_service.available_symbols())
         base = get_base_list(config.source.base_list)
         symbols = [s for s in base if s in available]
@@ -203,11 +215,5 @@ class UniverseBuilder:
             logger.warning(f"No local data available for universe '{config.name}'")
             return []
 
-        return self.build(
-            UniverseConfig(
-                name=config.name,
-                refresh_frequency=config.refresh_frequency,
-                filters=config.filters,
-                source=config.source,
-            )
-        )
+        logger.info(f"build_from_available: {len(symbols)}/{len(base)} symbols have local data")
+        return self.build(config, symbols=symbols)
