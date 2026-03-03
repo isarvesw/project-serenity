@@ -53,14 +53,28 @@ def load_config(config_dir: Path | str) -> SerenityConfig:
     if restricted_path.exists():
         restricted = RestrictedSymbolsConfig(**load_yaml(restricted_path))
 
-    # Load all universe configs (skip restricted.yaml — handled above)
+    # Load discontinued symbols, grouped by source list (e.g. sp500, nasdaq100)
+    discontinued: dict[str, set[str]] = {}
+    discontinued_path = config_dir / "universes" / "discontinued.yaml"
+    if discontinued_path.exists():
+        raw = load_yaml(discontinued_path)
+        for source_list, symbols in raw.items():
+            discontinued[source_list] = set(symbols or [])
+
+    # Load all universe configs (skip special files handled above)
+    _skip = {"restricted.yaml", "discontinued.yaml"}
     universes: dict[str, UniverseConfig] = {}
     universes_dir = config_dir / "universes"
     if universes_dir.exists():
         for f in sorted(universes_dir.glob("*.yaml")):
-            if f.name == "restricted.yaml":
+            if f.name in _skip:
                 continue
             data = load_yaml(f)
+            # Merge discontinued symbols for this universe's source list
+            source_list = (data.get("source") or {}).get("base_list", "")
+            if source_list and source_list in discontinued:
+                existing = set(data.get("denylist") or [])
+                data["denylist"] = list(existing | discontinued[source_list])
             uni = UniverseConfig(**data)
             universes[uni.name] = uni
 

@@ -1,0 +1,40 @@
+# Discontinued symbols — no longer tradeable as originally listed.
+# Grouped by source list so multiple universes can share entries.
+#
+# Add a symbol here when it is removed due to:
+#   - Bankruptcy or insolvency
+#   - Acquisition (absorbed into acquirer's ticker)
+#   - Delisting or going private
+#   - Ticker change (old ticker becomes unfetchable)
+#
+# Format: each entry is a symbol with an inline comment explaining why.
+# The loader merges these into each universe's effective denylist at load time.
+
+sp500:
+  # --- Bankrupt ---
+  - SIVB    # SVB Financial Group — bankrupt Mar 2023
+  - FRC     # First Republic Bank — bankrupt May 2023
+
+  # --- Acquired / merged (ticker absorbed or retired) ---
+  - ATVI    # Activision Blizzard — acquired by Microsoft Oct 2023
+  - PXD     # Pioneer Natural Resources — acquired by ExxonMobil Oct 2023
+  - CTLT    # Catalent — acquired by Becton Dickinson 2024
+  - JNPR    # Juniper Networks — acquired by HPE 2024
+  - CDAY    # Ceridian — taken private / delisted 2024
+  - DFS     # Discover Financial — acquired by Capital One 2024
+  - DISH    # DISH Network — merged into EchoStar, delisted 2023
+  - FBHS    # Fortune Brands Home & Security — spun off, ticker retired 2022
+  - FLT     # FleetCor Technologies — rebranded to Corpay (CPAY) 2024
+  - IPG     # Interpublic Group — acquired by Omnicom 2025
+  - K       # Kellogg's — rebranded to Kellanova, acquired by Mars 2024
+  - MRO     # Marathon Oil — acquired by ConocoPhillips 2024
+  - PARA    # Paramount Global — acquired by Skydance Media 2024
+  - PEAK    # Healthpeak Properties — merged with Physicians Realty 2024
+  - PKI     # PerkinElmer — rebranded to Revvity (RVTY), ticker retired 2023
+  - WBA     # Walgreens Boots Alliance — taken private 2025
+  - WRK     # WestRock — merged into Smurfit WestRock (SW) 2024
+  - ANSS    # Ansys — acquired by Synopsys 2024
+  - RE      # Everest Re Group — no data returned by yfinance; verify if relisted
+
+  # --- Ticker format issues (unfetchable by yfinance) ---
+  - BF.B    # Brown-Forman — period in ticker breaks yfinance; still trades as BF/B
