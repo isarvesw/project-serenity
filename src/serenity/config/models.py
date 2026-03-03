@@ -140,9 +140,11 @@ class UniverseSource(BaseModel):
 
 class UniverseConfig(BaseModel):
     name: str
+    base: str | None = None  # Optional base universe to inherit from
     refresh_frequency: str = "monthly"
     filters: UniverseFilters = UniverseFilters()
     source: UniverseSource = UniverseSource()
+    denylist: list[str] = Field(default_factory=list)  # Symbols to exclude
 
 
 # --- Backtest ---

@@ -1,0 +1,29 @@
+# Liquid Universe - Foundation for All Strategies
+#
+# This is the base universe that all strategy-specific universes inherit from.
+# Defines basic liquidity filters and global denylist.
+
+name: liquid_universe
+refresh_frequency: monthly
+
+# Basic liquidity filters (apply to all strategies)
+filters:
+  market_cap_min: 2_000_000_000    # $2B minimum (large/mid cap)
+  avg_daily_volume_min: 1_000_000  # 1M shares/day minimum
+  price_min: 10.0                  # $10 minimum (avoid penny stocks)
+  price_max: null                  # No upper limit
+
+# Source for base list of stocks
+source:
+  base_list: sp500  # S&P 500 constituents
+
+# Global denylist - problematic tickers to exclude from ALL strategies
+denylist:
+  # Leveraged/Inverse ETFs (high decay, not suitable for swing trading)
+  - "SVXY"
+  - "UVXY"
+  - "SQQQ"
+  - "TQQQ"
+
+  # Add other problematic tickers here as discovered
+  # Examples: stocks with consistent data issues, extreme corporate actions, etc.

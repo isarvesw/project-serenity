@@ -1,12 +1,15 @@
-"""Config-driven universe filtering."""
+"""Config-driven universe filtering with inheritance support."""
 
 from __future__ import annotations
 
 import logging
+from pathlib import Path
+from typing import Optional
 
 import pandas as pd
+import yaml
 
-from serenity.config.models import UniverseConfig
+from serenity.config.models import UniverseConfig, UniverseFilters, UniverseSource
 from serenity.platform import DataService
 
 logger = logging.getLogger(__name__)
@@ -73,6 +76,74 @@ def get_base_list(name: str) -> list[str]:
     raise ValueError(f"Unknown base list: {name}")
 
 
+def load_universe_config(name: str, config_dir: str = "config") -> UniverseConfig:
+    """Load universe config from YAML with base inheritance support.
+
+    Args:
+        name: Universe name (without .yaml extension)
+        config_dir: Path to config directory
+
+    Returns:
+        UniverseConfig with base configs merged if applicable
+    """
+    config_path = Path(config_dir) / "universes" / f"{name}.yaml"
+
+    if not config_path.exists():
+        raise FileNotFoundError(f"Universe config not found: {config_path}")
+
+    with open(config_path) as f:
+        data = yaml.safe_load(f)
+
+    # If has base, load and merge it first
+    if data.get("base"):
+        base_name = data["base"]
+        base_config = load_universe_config(base_name, config_dir)
+        data = merge_universe_configs(base_config.model_dump(), data)
+
+    return UniverseConfig(**data)
+
+
+def merge_universe_configs(base: dict, override: dict) -> dict:
+    """Merge base and override universe configs.
+
+    Override values take precedence. Filters are merged (override wins).
+    Denylists are concatenated.
+
+    Args:
+        base: Base config dict
+        override: Override config dict
+
+    Returns:
+        Merged config dict
+    """
+    merged = base.copy()
+
+    # Override scalar fields
+    for key in ["name", "refresh_frequency"]:
+        if key in override:
+            merged[key] = override[key]
+
+    # Merge filters (override wins on conflicts)
+    if "filters" in override:
+        merged_filters = merged.get("filters", {}).copy()
+        merged_filters.update(override["filters"])
+        merged["filters"] = merged_filters
+
+    # Merge denylists (concatenate, remove duplicates)
+    base_denylist = set(merged.get("denylist", []))
+    override_denylist = set(override.get("denylist", []))
+    merged["denylist"] = list(base_denylist | override_denylist)
+
+    # Override source if present
+    if "source" in override:
+        merged["source"] = override["source"]
+
+    # Remove base field from result (already merged)
+    merged.pop("base", None)
+
+    return merged
+
+
 class UniverseBuilder:
     """Builds filtered universes from config definitions."""
 
@@ -83,6 +154,11 @@ class UniverseBuilder:
         """Build a filtered universe from config. Returns list of symbols."""
         symbols = get_base_list(config.source.base_list)
         logger.info(f"Building universe '{config.name}' from {len(symbols)} base symbols")
+
+        # Apply denylist first (fast filtering)
+        if config.denylist:
+            symbols = [s for s in symbols if s not in config.denylist]
+            logger.info(f"After denylist: {len(symbols)} symbols")
 
         filtered = []
         for symbol in symbols:
