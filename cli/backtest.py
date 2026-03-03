@@ -207,6 +207,14 @@ def main() -> int:
         logger.error(f"Failed to load config: {e}")
         return 1
 
+    # Enforce system-wide restricted symbols
+    restricted = set(config.restricted.symbols)
+    if restricted:
+        removed = [s for s in args.symbols if s in restricted]
+        if removed:
+            logger.warning(f"Excluded restricted symbols: {removed}")
+        args.symbols = [s for s in args.symbols if s not in restricted]
+
     # Resolve strategies
     logger.info("Resolving strategies...")
     strategies = resolve_strategies(args, config, logger)

@@ -246,6 +246,90 @@ class TestUniverseBuilding:
 
 
 # ============================================================================
+# Restricted Symbols Tests
+# ============================================================================
+
+
+class TestRestrictedSymbols:
+    """Test system-wide restricted symbol enforcement."""
+
+    def test_restricted_symbols_excluded_from_build(self, mock_data_service):
+        """Restricted symbols are excluded before universe denylist."""
+        mock_data_service.get_bars.return_value = create_sample_bars(
+            "TEST", close_price=50.0, avg_volume=1000000
+        )
+
+        config = UniverseConfig(
+            name="test",
+            filters=UniverseFilters(price_min=0, avg_daily_volume_min=0),
+            source=UniverseSource(base_list="sp500"),
+        )
+
+        import serenity.domain.universe.builder as builder_module
+        original = builder_module.SP500_SAMPLE
+        builder_module.SP500_SAMPLE = ["AAPL", "MSFT", "GOOGL"]
+
+        try:
+            builder = UniverseBuilder(mock_data_service, restricted_symbols=["AAPL"])
+            result = builder.build(config)
+            assert "AAPL" not in result
+            assert "MSFT" in result
+            assert "GOOGL" in result
+        finally:
+            builder_module.SP500_SAMPLE = original
+
+    def test_no_restricted_symbols_by_default(self, mock_data_service):
+        """Builder with no restricted_symbols excludes nothing extra."""
+        mock_data_service.get_bars.return_value = create_sample_bars(
+            "TEST", close_price=50.0, avg_volume=1000000
+        )
+
+        config = UniverseConfig(
+            name="test",
+            filters=UniverseFilters(price_min=0, avg_daily_volume_min=0),
+            source=UniverseSource(base_list="sp500"),
+        )
+
+        import serenity.domain.universe.builder as builder_module
+        original = builder_module.SP500_SAMPLE
+        builder_module.SP500_SAMPLE = ["AAPL", "MSFT"]
+
+        try:
+            builder = UniverseBuilder(mock_data_service)
+            result = builder.build(config)
+            assert "AAPL" in result
+            assert "MSFT" in result
+        finally:
+            builder_module.SP500_SAMPLE = original
+
+    def test_restricted_applied_before_denylist(self, mock_data_service):
+        """Restricted symbols are removed before universe denylist is applied."""
+        mock_data_service.get_bars.return_value = create_sample_bars(
+            "TEST", close_price=50.0, avg_volume=1000000
+        )
+
+        # AAPL in both restricted and denylist — should be excluded without error
+        config = UniverseConfig(
+            name="test",
+            filters=UniverseFilters(price_min=0, avg_daily_volume_min=0),
+            source=UniverseSource(base_list="sp500"),
+            denylist=["AAPL"],
+        )
+
+        import serenity.domain.universe.builder as builder_module
+        original = builder_module.SP500_SAMPLE
+        builder_module.SP500_SAMPLE = ["AAPL", "MSFT"]
+
+        try:
+            builder = UniverseBuilder(mock_data_service, restricted_symbols=["AAPL"])
+            result = builder.build(config)
+            assert "AAPL" not in result
+            assert "MSFT" in result
+        finally:
+            builder_module.SP500_SAMPLE = original
+
+
+# ============================================================================
 # Build From Available Tests
 # ============================================================================
 

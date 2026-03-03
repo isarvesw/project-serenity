@@ -147,15 +147,21 @@ def merge_universe_configs(base: dict, override: dict) -> dict:
 class UniverseBuilder:
     """Builds filtered universes from config definitions."""
 
-    def __init__(self, data_service: DataService):
+    def __init__(self, data_service: DataService, restricted_symbols: list[str] | None = None):
         self._data_service = data_service
+        self._restricted = set(restricted_symbols or [])
 
     def build(self, config: UniverseConfig) -> list[str]:
         """Build a filtered universe from config. Returns list of symbols."""
         symbols = get_base_list(config.source.base_list)
         logger.info(f"Building universe '{config.name}' from {len(symbols)} base symbols")
 
-        # Apply denylist first (fast filtering)
+        # Apply system-wide restrictions first (compliance/legal)
+        if self._restricted:
+            symbols = [s for s in symbols if s not in self._restricted]
+            logger.info(f"After restricted list: {len(symbols)} symbols")
+
+        # Apply universe denylist (quality/strategic exclusions)
         if config.denylist:
             symbols = [s for s in symbols if s not in config.denylist]
             logger.info(f"After denylist: {len(symbols)} symbols")

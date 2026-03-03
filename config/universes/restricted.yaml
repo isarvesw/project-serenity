@@ -1,0 +1,5 @@
+# Restricted symbols — excluded from ALL trading system-wide.
+# Use this for compliance, legal, or personal trading restrictions.
+# Applied before any universe or strategy filtering.
+symbols:
+  - AAPL

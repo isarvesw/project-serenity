@@ -9,6 +9,7 @@ import yaml
 from serenity.config.models import (
     BacktestConfig,
     DataProvidersConfig,
+    RestrictedSymbolsConfig,
     RiskConfig,
     SerenityConfig,
     SettingsConfig,
@@ -46,11 +47,19 @@ def load_config(config_dir: Path | str) -> SerenityConfig:
             strat = StrategyConfig(**data)
             strategies[strat.name] = strat
 
-    # Load all universe configs
+    # Load restricted symbols (compliance/legal exclusions)
+    restricted = RestrictedSymbolsConfig()
+    restricted_path = config_dir / "universes" / "restricted.yaml"
+    if restricted_path.exists():
+        restricted = RestrictedSymbolsConfig(**load_yaml(restricted_path))
+
+    # Load all universe configs (skip restricted.yaml — handled above)
     universes: dict[str, UniverseConfig] = {}
     universes_dir = config_dir / "universes"
     if universes_dir.exists():
         for f in sorted(universes_dir.glob("*.yaml")):
+            if f.name == "restricted.yaml":
+                continue
             data = load_yaml(f)
             uni = UniverseConfig(**data)
             universes[uni.name] = uni
@@ -62,4 +71,5 @@ def load_config(config_dir: Path | str) -> SerenityConfig:
         universes=universes,
         backtest=backtest,
         data_providers=data_providers,
+        restricted=restricted,
     )

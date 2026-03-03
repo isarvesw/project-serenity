@@ -198,6 +198,15 @@ class DataProvidersConfig(BaseModel):
     providers: dict = Field(default_factory=dict)
 
 
+# --- Restricted symbols ---
+
+
+class RestrictedSymbolsConfig(BaseModel):
+    """Symbols excluded from all trading due to compliance or legal restrictions."""
+
+    symbols: list[str] = Field(default_factory=list)
+
+
 # --- Top-level ---
 
 
@@ -210,3 +219,4 @@ class SerenityConfig(BaseModel):
     universes: dict[str, UniverseConfig] = Field(default_factory=dict)
     backtest: BacktestConfig = BacktestConfig()
     data_providers: DataProvidersConfig = DataProvidersConfig()
+    restricted: RestrictedSymbolsConfig = RestrictedSymbolsConfig()
