@@ -44,7 +44,14 @@ class PerformanceMetrics:
 
     # Holding
     avg_holding_days: float = 0.0
+    min_holding_days: int = 0
     max_holding_days: int = 0
+
+    # Holding period breakdown (% of trades by duration bucket)
+    pct_day_trades: float = 0.0       # 0–1 days — compliance flag
+    pct_swing_trades: float = 0.0     # 2–29 days
+    pct_positional_trades: float = 0.0  # 30–89 days
+    pct_trend_trades: float = 0.0     # 90+ days
 
     # Equity
     final_equity: float = 0.0
@@ -110,7 +117,16 @@ class MetricsCalculator:
 
         # Holding period
         metrics.avg_holding_days = np.mean(holding_days) if holding_days else 0.0
+        metrics.min_holding_days = min(holding_days) if holding_days else 0
         metrics.max_holding_days = max(holding_days) if holding_days else 0
+
+        # Holding period breakdown
+        n = len(holding_days)
+        if n:
+            metrics.pct_day_trades = sum(1 for d in holding_days if d <= 1) / n * 100
+            metrics.pct_swing_trades = sum(1 for d in holding_days if 2 <= d <= 29) / n * 100
+            metrics.pct_positional_trades = sum(1 for d in holding_days if 30 <= d <= 89) / n * 100
+            metrics.pct_trend_trades = sum(1 for d in holding_days if d >= 90) / n * 100
 
         # Equity curve metrics
         if not equity_curve.empty and "equity" in equity_curve.columns:

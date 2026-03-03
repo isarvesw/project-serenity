@@ -6,6 +6,17 @@ from serenity.execution import BacktestResult
 from serenity.execution import PerformanceMetrics
 
 
+def _holding_style(avg_days: float) -> str:
+    """Classify avg holding period into a trading style label."""
+    if avg_days < 5:
+        return "scalp (<5d)"
+    if avg_days < 30:
+        return "swing (5-30d)"
+    if avg_days < 90:
+        return "positional (30-90d)"
+    return "trend-following (90d+)"
+
+
 def format_metrics_report(result: BacktestResult) -> str:
     """Generate a formatted text report from backtest results."""
     m = result.metrics
@@ -42,7 +53,16 @@ def format_metrics_report(result: BacktestResult) -> str:
         "",
         "--- Holding Period ---",
         f"  Avg Holding Days:    {m.avg_holding_days:>12.1f}",
+        f"  Min Holding Days:    {m.min_holding_days:>12d}",
         f"  Max Holding Days:    {m.max_holding_days:>12d}",
+        f"  Style:               {_holding_style(m.avg_holding_days):>12}",
+        "",
+        "--- Duration Breakdown ---",
+        f"  Day trades (≤1d):    {m.pct_day_trades:>11.1f}%"
+        + ("  ⚠ compliance flag" if m.pct_day_trades > 0 else ""),
+        f"  Swing (2-29d):       {m.pct_swing_trades:>11.1f}%",
+        f"  Positional (30-89d): {m.pct_positional_trades:>11.1f}%",
+        f"  Trend (90d+):        {m.pct_trend_trades:>11.1f}%",
     ]
 
     # Strategy breakdown
