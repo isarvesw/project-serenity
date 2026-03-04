@@ -1,0 +1,33 @@
+# Pullback Strategy — Flat Grid (Coarse Sweep)
+#
+# Explores the parameter space as a full cross-product.
+# Intended use: identify promising regions for the focused follow-up grid.
+# Results live in output/grid/ — never committed (too large).
+# This config IS committed — it documents the experiment design.
+#
+# base_strategy: the named strategy whose config serves as the starting point.
+# All axes override specific keys in that config.
+# Axes with N values × M axes = total combos.
+
+base_strategy: pullback_v1
+
+description: |
+  Coarse cross-product sweep for the pullback strategy.
+  Explores MA period, indicator gates, stop method, and exit target.
+  ~144 combos (3 × 2 × 2 × 2 × 3 × 2). Use pullback_focusgrid for
+  targeted follow-up on promising clusters.
+
+axes:
+  # Trend filter — MA period
+  parameters.ma_period: [75, 100, 125]
+
+  # Indicator gates
+  parameters.use_adx_filter: [true, false]
+  parameters.use_rsi_filter: [true, false]
+  parameters.use_dual_ma: [true, false]
+
+  # Stop method
+  stop_rules.method: [pullback_low, atr_multiple]
+
+  # Exit target (R)
+  exit_rules.primary_target_r: [2.0, 2.5, 3.0]

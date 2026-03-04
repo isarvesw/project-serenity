@@ -289,6 +289,33 @@ class EthicalDenylistConfig(BaseModel):
         return ", ".join(parts) if parts else "none"
 
 
+# --- Grid ---
+
+
+class GridConfig(BaseModel):
+    """Config for a parameter sweep grid experiment.
+
+    base_strategy: name of a strategy in SerenityConfig.strategies that
+    provides the starting config. Each combo applies axis overrides on top.
+    axes: dict of dotted key paths → list of values to sweep.
+    The grid generates the full cross-product of all axes.
+    """
+
+    base_strategy: str
+    description: str = ""
+    axes: dict[str, list] = Field(default_factory=dict)
+
+    @property
+    def combo_count(self) -> int:
+        """Total number of parameter combinations."""
+        if not self.axes:
+            return 1
+        count = 1
+        for values in self.axes.values():
+            count *= len(values)
+        return count
+
+
 # --- Top-level ---
 
 
