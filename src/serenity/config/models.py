@@ -110,11 +110,43 @@ class RiskLadderConfig(BaseModel):
     )
 
 
+class RegimeAdjustmentEntry(BaseModel):
+    """Risk scaling applied for a single market regime state."""
+
+    r_scale: float = 1.0  # Multiplier on effective R after ladder scaling
+    heat_cap_scale: float = 1.0  # Multiplier on effective heat cap after ladder
+    max_new_entries: int | None = None  # Max new entry approvals per day (None = unlimited)
+
+
+class RegimeAdjustmentConfig(BaseModel):
+    """Per-regime risk adjustment factors.
+
+    Applied multiplicatively after the risk ladder:
+        effective_r        = r_percent × ladder_r_scale × regime_r_scale
+        effective_heat_cap = ladder_heat_cap_r × regime_heat_cap_scale
+
+    When absent from risk.yaml, regime adjustment is inactive (BULL defaults apply).
+    """
+
+    bull: RegimeAdjustmentEntry = Field(default_factory=RegimeAdjustmentEntry)
+    neutral: RegimeAdjustmentEntry = Field(
+        default_factory=lambda: RegimeAdjustmentEntry(
+            r_scale=0.5, heat_cap_scale=0.5, max_new_entries=2
+        )
+    )
+    bear: RegimeAdjustmentEntry = Field(
+        default_factory=lambda: RegimeAdjustmentEntry(
+            r_scale=0.25, heat_cap_scale=0.25, max_new_entries=1
+        )
+    )
+
+
 class RiskConfig(BaseModel):
     r_percent: float = 0.01
     cluster_limits: ClusterLimits = ClusterLimits()
     volatility_adjustment: VolatilityAdjustment = VolatilityAdjustment()
     risk_ladder: RiskLadderConfig = Field(default_factory=RiskLadderConfig)
+    regime_adjustment: RegimeAdjustmentConfig | None = None  # None = regime inactive
 
 
 # --- Strategy ---

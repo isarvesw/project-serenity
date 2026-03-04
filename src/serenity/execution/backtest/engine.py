@@ -18,6 +18,7 @@ from serenity.core.models import Order, Position, Signal, Trade
 from serenity.core.time_utils import get_trading_days
 from serenity.domain import RiskEngine
 from serenity.domain import Strategy
+from serenity.domain.market.regime import detect_regime
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +79,7 @@ class BacktestEngine:
         start_date: date,
         end_date: date,
         vix_data: pd.DataFrame | None = None,
+        spy_data: pd.DataFrame | None = None,
     ) -> BacktestResult:
         """Run a complete backtest.
 
@@ -88,6 +90,10 @@ class BacktestEngine:
             vix_data: Optional VIX DataFrame (columns: date, close). When
                 provided, the risk engine's update_vix() is called each day
                 so Step 3 (volatility adjustment) is active.
+            spy_data: Optional SPY DataFrame (columns: date, close, ...).
+                When provided AND risk engine has regime_adjustment configured,
+                detect_regime() is called daily and risk engine's update_regime()
+                is invoked so regime-based scaling is active.
         """
         portfolio = PortfolioState(
             equity=self._initial_equity,
@@ -114,15 +120,29 @@ class BacktestEngine:
             vix_df["date"] = pd.to_datetime(vix_df["date"]).dt.date
             vix_by_date = {row["date"]: float(row["close"]) for _, row in vix_df.iterrows()}
 
+        # Normalize SPY data for regime detection (only used when regime_adjustment configured)
+        spy_df_normalized: pd.DataFrame | None = None
+        regime_active = (
+            spy_data is not None
+            and not spy_data.empty
+            and self._risk_engine._config.regime_adjustment is not None
+        )
+        if regime_active:
+            spy_df_normalized = spy_data.copy()
+            spy_df_normalized["date"] = pd.to_datetime(spy_df_normalized["date"]).dt.date
+
         logger.info(
             f"Backtest: {start_date} to {end_date}, "
             f"{len(trading_days)} trading days, {len(data)} symbols"
         )
 
         for i, current_date in enumerate(trading_days):
-            # 0. Update VIX for volatility adjustment (Step 3 in risk engine)
+            # 0. Daily risk engine updates: VIX, regime.
             if current_date in vix_by_date:
                 self._risk_engine.update_vix(vix_by_date[current_date])
+            if regime_active and spy_df_normalized is not None:
+                regime = detect_regime(spy_df_normalized, current_date)
+                self._risk_engine.update_regime(regime)
 
             # 1. Check exits for open positions
             self._check_exits(portfolio, data_by_date, current_date)

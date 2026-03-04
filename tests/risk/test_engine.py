@@ -5,6 +5,8 @@ from datetime import date
 from serenity.config.models import (
     RiskConfig,
     ClusterLimits,
+    RegimeAdjustmentConfig,
+    RegimeAdjustmentEntry,
     RiskLadderConfig,
     RiskLadderStateConfig,
     RiskLadderKillSwitchConfig,
@@ -13,6 +15,7 @@ from serenity.config.models import (
 from serenity.core.enums import Direction, ExitReason, PositionStatus
 from serenity.core.models import Position, Signal, Trade
 from serenity.domain import RiskEngine
+from serenity.domain.market.regime import MarketRegime
 from serenity.domain.risk.risk_ladder import RiskLadder, RiskState
 
 
@@ -685,3 +688,150 @@ class TestRiskEngineIntegration:
         assert engine.equity == 10000.0
         assert engine.peak_equity == 11000.0
         assert engine.current_drawdown == pytest.approx(1000.0 / 11000.0)
+
+
+# ============================================================================
+# Regime Modifier Tests
+# ============================================================================
+
+
+def _make_regime_config(
+    bull_r=1.0, bull_heat=1.0, bull_entries=None,
+    neutral_r=0.5, neutral_heat=0.5, neutral_entries=2,
+    bear_r=0.25, bear_heat=0.25, bear_entries=1,
+) -> RiskConfig:
+    """Create a RiskConfig with regime adjustment enabled."""
+    return RiskConfig(
+        r_percent=0.01,
+        cluster_limits=ClusterLimits(max_per_strategy=10, max_per_sector=10, max_same_direction=10),
+        regime_adjustment=RegimeAdjustmentConfig(
+            bull=RegimeAdjustmentEntry(r_scale=bull_r, heat_cap_scale=bull_heat, max_new_entries=bull_entries),
+            neutral=RegimeAdjustmentEntry(r_scale=neutral_r, heat_cap_scale=neutral_heat, max_new_entries=neutral_entries),
+            bear=RegimeAdjustmentEntry(r_scale=bear_r, heat_cap_scale=bear_heat, max_new_entries=bear_entries),
+        ),
+    )
+
+
+class TestRegimeModifier:
+    """Test regime-as-risk-modifier integration in the RiskEngine."""
+
+    def test_no_regime_inactive(self, default_risk_config, sample_signal):
+        """Regime adjustment is off when no regime is set (None)."""
+        engine = RiskEngine(default_risk_config, initial_equity=10000.0)
+        assert engine.current_regime is None
+        decision = engine.evaluate(sample_signal)
+        assert decision.approved
+        assert decision.shares == 20  # Full 1R
+
+    def test_regime_inactive_without_config(self, sample_signal):
+        """No regime_adjustment config → regime updates ignored."""
+        cfg = RiskConfig(r_percent=0.01)
+        engine = RiskEngine(cfg, initial_equity=10000.0)
+        engine.update_regime(MarketRegime.BEAR)
+        decision = engine.evaluate(sample_signal)
+        assert decision.approved
+        assert decision.shares == 20  # Full 1R, no scaling
+
+    def test_bull_regime_full_r(self, sample_signal):
+        """BULL regime: no scaling (1.0×)."""
+        cfg = _make_regime_config()
+        engine = RiskEngine(cfg, initial_equity=10000.0)
+        engine.update_regime(MarketRegime.BULL)
+        decision = engine.evaluate(sample_signal)
+        assert decision.approved
+        assert decision.shares == 20  # 1% of $10000 / $5 = 20 shares
+
+    def test_neutral_regime_halves_r(self, sample_signal):
+        """NEUTRAL regime: 0.5× R scale → half position size."""
+        cfg = _make_regime_config()
+        engine = RiskEngine(cfg, initial_equity=10000.0)
+        engine.update_regime(MarketRegime.NEUTRAL)
+        decision = engine.evaluate(sample_signal)
+        assert decision.approved
+        # 0.5% of $10000 = $50 risk / $5 per share = 10 shares
+        assert decision.shares == 10
+
+    def test_bear_regime_quarter_r(self, sample_signal):
+        """BEAR regime: 0.25× R scale → quarter position size."""
+        cfg = _make_regime_config()
+        engine = RiskEngine(cfg, initial_equity=10000.0)
+        engine.update_regime(MarketRegime.BEAR)
+        decision = engine.evaluate(sample_signal)
+        assert decision.approved
+        # 0.25% of $10000 = $25 risk / $5 per share = 5 shares
+        assert decision.shares == 5
+
+    def test_bear_regime_heat_cap_scaled(self, sample_signal):
+        """BEAR regime: 0.25× heat cap → tight heat limit."""
+        cfg = _make_regime_config()
+        engine = RiskEngine(cfg, initial_equity=10000.0)
+        engine.update_regime(MarketRegime.BEAR)
+
+        # Effective heat cap = normal (5R) × 0.25 = 1.25R
+        # First signal risks ~0.25% of $10000 = $25 → 0.25R heat
+        decision1 = engine.evaluate(sample_signal)
+        assert decision1.approved  # Under 1.25R cap
+
+    def test_max_new_entries_limit_neutral(self):
+        """NEUTRAL regime: max 2 new entries per day."""
+        cfg = _make_regime_config()
+        engine = RiskEngine(cfg, initial_equity=10000.0)
+        engine.update_regime(MarketRegime.NEUTRAL)
+
+        def make_signal(symbol: str) -> Signal:
+            return Signal(
+                strategy="test_strategy",
+                symbol=symbol,
+                direction=Direction.LONG,
+                entry_price=150.0,
+                stop_price=145.0,
+                target_price=162.5,
+                timestamp=date(2023, 6, 15),
+                strength=0.75,
+            )
+
+        # First two entries: approved
+        d1 = engine.evaluate(make_signal("AAPL"))
+        assert d1.approved
+
+        d2 = engine.evaluate(make_signal("MSFT"))
+        assert d2.approved
+
+        # Third entry: blocked by max_new_entries=2
+        d3 = engine.evaluate(make_signal("GOOGL"))
+        assert not d3.approved
+        assert "Regime entry limit" in d3.rejection_reason
+
+    def test_max_entries_reset_on_regime_update(self):
+        """Daily entry counter resets when update_regime() is called."""
+        cfg = _make_regime_config()
+        engine = RiskEngine(cfg, initial_equity=10000.0)
+        engine.update_regime(MarketRegime.NEUTRAL)
+
+        # Use up today's quota
+        for sym in ["AAPL", "MSFT"]:
+            engine.evaluate(Signal(
+                strategy="s", symbol=sym, direction=Direction.LONG,
+                entry_price=150.0, stop_price=145.0, target_price=162.5,
+                timestamp=date(2023, 6, 15), strength=0.75,
+            ))
+
+        # Simulate next day: update_regime() resets counter
+        engine.update_regime(MarketRegime.NEUTRAL)
+
+        decision = engine.evaluate(Signal(
+            strategy="s", symbol="GOOGL", direction=Direction.LONG,
+            entry_price=150.0, stop_price=145.0, target_price=162.5,
+            timestamp=date(2023, 6, 16), strength=0.75,
+        ))
+        assert decision.approved
+
+    def test_regime_change_logged(self, sample_signal, caplog):
+        """Regime changes are logged at INFO level."""
+        import logging
+        cfg = _make_regime_config()
+        engine = RiskEngine(cfg, initial_equity=10000.0)
+        with caplog.at_level(logging.INFO, logger="serenity.domain.risk.engine"):
+            engine.update_regime(MarketRegime.BULL)
+            engine.update_regime(MarketRegime.BEAR)
+        assert any("bear" in record.message for record in caplog.records)

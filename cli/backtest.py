@@ -355,7 +355,7 @@ def main() -> int:
     logger.info("=" * 60)
 
     try:
-        result = backtest_engine.run(data, start_date, end_date, vix_data=vix_data)
+        result = backtest_engine.run(data, start_date, end_date, vix_data=vix_data, spy_data=spy_df)
     except Exception as e:
         logger.exception("Backtest failed with error:")
         error_dir = results_dir.parent / f"{run_start.strftime('%Y%m%d_%H%M%S')}-error"
