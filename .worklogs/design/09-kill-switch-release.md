@@ -44,11 +44,22 @@ change is the right release signal.
 ```
 Kill switch trigger        Release condition
 ─────────────────────────────────────────────────────────────
-Max drawdown               Own drawdown recovers below release_threshold
-                           (e.g. triggered at 15%, release at 8%)
-Negative expectancy        Regime turns BULL (SPY 200MA + positive slope)
-Low profit factor          Regime turns BULL (SPY 200MA + positive slope)
+Max drawdown               Regime turns BULL (+ N-day confirmation)
+Negative expectancy        Regime turns BULL (+ N-day confirmation)
+Low profit factor          Regime turns BULL (+ N-day confirmation)
 ```
+
+**Why not equity recovery for max drawdown?**
+When the kill switch fires, trading halts. Open positions eventually close.
+Equity becomes 100% cash and sits flat — the drawdown percentage is frozen.
+It can never recover without trading, and you can't trade without releasing
+the switch. Same circularity as the expectancy/PF case.
+
+**Why regime recovery for all three?**
+The root cause of all three triggers in a systematic equity strategy is
+almost always adverse market conditions. When conditions resolve (regime
+turns BULL and stays there), the strategy earns another chance. The N-day
+confirmation window prevents re-engaging on a brief regime tick-over.
 
 ### State machine (per strategy)
 
@@ -77,17 +88,15 @@ the release evaluation can use it.
 
 ```yaml
 kill_switches:
+  regime_recovery_days: 10         # BULL days required before release
   max_drawdown:
     multiplier: 1.5
-    release_threshold: 0.08        # resume when drawdown drops below 8%
   negative_expectancy:
     rolling_trades: 40
     threshold_r: -0.15
-    release_on_regime_recovery: true
   low_profit_factor:
     rolling_trades: 40
     threshold: 0.75
-    release_on_regime_recovery: true
 ```
 
 ---

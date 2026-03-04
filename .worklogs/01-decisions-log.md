@@ -1506,22 +1506,22 @@ because 20-trade PF variance is enormous at a 28% win rate.
 **Context:** Kill switch has no release mechanism. 2021–2024 backtest shows 2.5 years of
   zero activity after kill switch fired in late 2021 crash. Rolling trade window permanently
   polluted by bad trades from the triggering period.
-**Decision:** Differentiated release conditions per trigger type:
-  - Max drawdown trigger → release when own drawdown recovers below a threshold (e.g. 8%)
-  - Negative expectancy trigger → release when regime turns BULL (SPY 200MA + slope)
-  - Low profit factor trigger → release when regime turns BULL (SPY 200MA + slope)
-  Add optional 10-day BULL confirmation window before release to avoid whipsawing.
+**Decision:** Regime recovery for all three triggers. Release when regime turns BULL
+  (SPY 200MA + positive slope) AND stays BULL for N consecutive trading days (default: 10).
 **Rationale:**
-- For expectancy/PF: equity recovery is circular (can't get trades without trading).
-  Regime is the causal driver of bad performance — regime recovery is the right release signal.
-- For drawdown: the account needs to actually heal before re-engaging, regardless of regime.
-- Reuses the regime detection already in place (detect_regime() called daily anyway).
+- Equity recovery was initially proposed for max drawdown trigger, but is equally circular:
+  when trading halts, all positions eventually close, equity becomes cash and sits flat —
+  drawdown percentage is frozen and can never recover without trading.
+- Regime is the causal root cause of all three triggers in a systematic equity strategy.
+  When conditions resolve, the strategy earns another chance regardless of which trigger fired.
+- N-day confirmation window (10 days) prevents re-engaging on a brief regime tick-over.
+- Reuses detect_regime() already called daily — no new infrastructure.
 - Future extension: paper trading mode replaces/augments regime-based release when live
   execution layer is built (strategy proves recovery on paper before re-engaging live).
 
 **Alternative(s) considered:**
 - Time-based cooldown (N trading days): arbitrary, not evidence-based
-- Equity recovery for all triggers: circular for expectancy/PF triggers
+- Equity recovery for drawdown trigger: circular — equity sits flat when not trading
 - Manual reset only: too restrictive for backtesting; appropriate for live only
 
 **Trace:**
