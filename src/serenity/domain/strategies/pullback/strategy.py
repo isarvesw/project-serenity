@@ -354,7 +354,7 @@ class PullbackStrategy(Strategy):
             current_atr = atr.iloc[-1]
             stop_price = pullback_low - (current_atr * buffer_mult)
 
-        elif stop_method == "atr_based":
+        elif stop_method in ("atr_based", "atr_multiple"):
             # ATR-based stop
             atr_period = self._params.get("atr_period", 14)
             atr_multiple = self._params.get("atr_multiple", 1.2)
