@@ -1500,6 +1500,61 @@ because 20-trade PF variance is enormous at a 28% win rate.
 
 ---
 
+## D-031: Kill Switch Release — Regime-Based for Expectancy/PF, Equity Recovery for Drawdown
+**Date:** 2026-03-03
+**Status:** CONFIRMED — implementation pending
+**Context:** Kill switch has no release mechanism. 2021–2024 backtest shows 2.5 years of
+  zero activity after kill switch fired in late 2021 crash. Rolling trade window permanently
+  polluted by bad trades from the triggering period.
+**Decision:** Differentiated release conditions per trigger type:
+  - Max drawdown trigger → release when own drawdown recovers below a threshold (e.g. 8%)
+  - Negative expectancy trigger → release when regime turns BULL (SPY 200MA + slope)
+  - Low profit factor trigger → release when regime turns BULL (SPY 200MA + slope)
+  Add optional 10-day BULL confirmation window before release to avoid whipsawing.
+**Rationale:**
+- For expectancy/PF: equity recovery is circular (can't get trades without trading).
+  Regime is the causal driver of bad performance — regime recovery is the right release signal.
+- For drawdown: the account needs to actually heal before re-engaging, regardless of regime.
+- Reuses the regime detection already in place (detect_regime() called daily anyway).
+- Future extension: paper trading mode replaces/augments regime-based release when live
+  execution layer is built (strategy proves recovery on paper before re-engaging live).
+
+**Alternative(s) considered:**
+- Time-based cooldown (N trading days): arbitrary, not evidence-based
+- Equity recovery for all triggers: circular for expectancy/PF triggers
+- Manual reset only: too restrictive for backtesting; appropriate for live only
+
+**Trace:**
+- `design/09-kill-switch-release.md` — full design with state machine and config schema
+- `src/serenity/domain/risk/kill_switch.py` — implementation target
+- `src/serenity/domain/risk/engine.py` — passes regime to kill switch check
+
+---
+
+## D-032: Multi-Strategy Portfolio is the Right Unit of Analysis
+**Date:** 2026-03-03
+**Status:** CONFIRMED
+**Context:** Single-strategy backtests show long idle periods (pullback sits out during
+  bear/neutral regimes). Comparing individual strategy returns to SPY buy-and-hold is
+  misleading — each strategy is designed to work only in its regime.
+**Decision:** The portfolio of 3–5 strategies is the correct unit for performance
+  measurement. Each strategy fills a regime niche; capital migrates to the active strategy.
+  Individual strategy assessment asks: "does it contribute positively to portfolio Sharpe?"
+  not "does it beat SPY?"
+**Rationale:**
+- Regime-strategy matrix: pullback (bull), mean reversion (bear/neutral), breakout (bull),
+  volatility (chop) — different strategies active in different conditions
+- Portfolio max drawdown should be lower than any individual strategy (regime diversification)
+- Kill switch "sitting out" is correct per-strategy behavior — capital redeployed to other
+  strategies at portfolio level, not left idle
+- Next experiment: run pullback + mean_reversion simultaneously to validate equity curve
+  smoothing empirically
+
+**Trace:**
+- `design/10-multi-strategy-portfolio.md` — full design with roadmap and metrics framework
+
+---
+
 ## D-XXX: [Decision Title]
 **Date:** YYYY-MM-DD
 **Status:** CONFIRMED | SUPERSEDED | FLAGGED | ABANDONED
