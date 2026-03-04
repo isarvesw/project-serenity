@@ -31,6 +31,7 @@ import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.backends.backend_pdf import PdfPages
 
 logging.basicConfig(
     level=logging.INFO,
@@ -179,8 +180,8 @@ def plot_trade(
     context_bars: int,
     show_ma: bool,
     show: bool,
-) -> None:
-    """Render and save one trade chart."""
+) -> plt.Figure | None:
+    """Render and save one trade chart. Returns the Figure (caller must close it)."""
     symbol = trade["symbol"]
     entry_date = pd.Timestamp(trade["entry_date"])
     exit_date = pd.Timestamp(trade["exit_date"])
@@ -197,14 +198,14 @@ def plot_trade(
 
     if entry_idx is None or exit_idx is None:
         logger.warning(f"  No matching bars for {symbol} {entry_date.date()} — skipping")
-        return
+        return None
 
     start_idx = max(0, entry_idx - context_bars)
     end_idx = min(len(ohlcv) - 1, exit_idx + 5)
     window = ohlcv.loc[start_idx:end_idx].reset_index(drop=True)
 
     if window.empty:
-        return
+        return None
 
     x = np.arange(len(window))
     entry_x = (window["date"] - entry_date).abs().argmin()
@@ -285,10 +286,9 @@ def plot_trade(
     plt.savefig(save_path, dpi=130, bbox_inches="tight")
     if show:
         plt.show()
-    else:
-        plt.close()
 
     logger.info(f"  Saved: {save_path.name}")
+    return fig
 
 
 def main() -> int:
@@ -306,23 +306,32 @@ def main() -> int:
         logger.error("No trades to plot.")
         return 1
 
-    ok = 0
-    for _, trade in selected.iterrows():
-        symbol = trade["symbol"]
-        ohlcv = load_ohlcv(symbol, data_dir)
-        if ohlcv is None:
-            logger.warning(f"  No parquet data for {symbol} — skipping")
-            continue
-        plot_trade(
-            trade=trade,
-            ohlcv=ohlcv,
-            output_dir=output_dir,
-            context_bars=args.context_bars,
-            show_ma=args.show_ma,
-            show=args.show,
-        )
-        ok += 1
+    # Sort selected trades chronologically for PDF (selection was by |R|)
+    selected_chrono = selected.sort_values("entry_date")
 
+    ok = 0
+    pdf_path = output_dir / "trades.pdf"
+    with PdfPages(pdf_path) as pdf:
+        for _, trade in selected_chrono.iterrows():
+            symbol = trade["symbol"]
+            ohlcv = load_ohlcv(symbol, data_dir)
+            if ohlcv is None:
+                logger.warning(f"  No parquet data for {symbol} — skipping")
+                continue
+            fig = plot_trade(
+                trade=trade,
+                ohlcv=ohlcv,
+                output_dir=output_dir,
+                context_bars=args.context_bars,
+                show_ma=args.show_ma,
+                show=args.show,
+            )
+            if fig is not None:
+                pdf.savefig(fig, bbox_inches="tight")
+                plt.close(fig)
+                ok += 1
+
+    logger.info(f"  Saved: trades.pdf ({ok} pages)")
     logger.info(f"\nDone. {ok}/{len(selected)} charts saved to {output_dir}/")
     return 0
 

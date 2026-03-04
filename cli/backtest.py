@@ -408,6 +408,7 @@ def main() -> int:
             result,
             save_dir=results_dir,
             show=args.show_charts,
+            spy_df=spy_df,
         )
         logger.info("Charts saved:")
         logger.info(f"  - {results_dir / 'equity_curve.png'}")

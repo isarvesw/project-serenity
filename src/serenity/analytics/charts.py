@@ -16,11 +16,12 @@ def plot_backtest_results(
     result: BacktestResult,
     save_dir: str | Path,
     show: bool = False,
+    spy_df: pd.DataFrame | None = None,
 ) -> None:
     """Generate and save all standard backtest charts.
 
     Creates three charts and a combined PDF report:
-    1. Equity curve - portfolio value over time
+    1. Equity curve - portfolio value over time (with optional SPY baseline)
     2. Drawdown - drawdown percentage over time
     3. R-distribution - histogram of R-multiples
     4. report.pdf - all three combined into one document
@@ -29,22 +30,25 @@ def plot_backtest_results(
         result: BacktestResult from a backtest run.
         save_dir: Directory to save chart images.
         show: If True, display charts interactively (default: False).
+        spy_df: Optional SPY OHLCV DataFrame for buy-and-hold baseline.
+            Normalized to start at initial_equity for direct $ comparison.
     """
     save_path = Path(save_dir)
     save_path.mkdir(parents=True, exist_ok=True)
 
     # Generate each chart
-    plot_equity_curve(result, save_path / "equity_curve.png", show=show)
+    plot_equity_curve(result, save_path / "equity_curve.png", show=show, spy_df=spy_df)
     plot_drawdown(result, save_path / "drawdown.png", show=show)
     plot_r_distribution(result, save_path / "r_distribution.png", show=show)
 
     # Combined PDF report
-    plot_pdf_report(result, save_path / "report.pdf")
+    plot_pdf_report(result, save_path / "report.pdf", spy_df=spy_df)
 
 
 def plot_pdf_report(
     result: BacktestResult,
     save_path: str | Path,
+    spy_df: pd.DataFrame | None = None,
 ) -> None:
     """Combine all standard charts into a single PDF report.
 
@@ -53,11 +57,12 @@ def plot_pdf_report(
     Args:
         result: BacktestResult from a backtest run.
         save_path: Path to write the PDF file.
+        spy_df: Optional SPY OHLCV DataFrame for buy-and-hold baseline.
     """
     save_path = Path(save_path)
     with PdfPages(save_path) as pdf:
         # Page 1: equity curve
-        _make_equity_curve_fig(result)
+        _make_equity_curve_fig(result, spy_df=spy_df)
         pdf.savefig(bbox_inches="tight")
         plt.close()
 
@@ -77,12 +82,13 @@ def plot_equity_curve(
     result: BacktestResult,
     save_path: str | Path,
     show: bool = False,
+    spy_df: pd.DataFrame | None = None,
 ) -> None:
     """Plot equity curve over time and save to file."""
     if result.equity_curve.empty:
         print("No equity curve data to plot")
         return
-    _make_equity_curve_fig(result)
+    _make_equity_curve_fig(result, spy_df=spy_df)
     plt.savefig(save_path, dpi=150, bbox_inches="tight")
     if show:
         plt.show()
@@ -128,14 +134,17 @@ def plot_r_distribution(
 # Private figure builders (shared by PNG and PDF code paths)
 # ---------------------------------------------------------------------------
 
-def _make_equity_curve_fig(result: BacktestResult) -> None:
+def _make_equity_curve_fig(
+    result: BacktestResult,
+    spy_df: pd.DataFrame | None = None,
+) -> None:
     equity_curve = result.equity_curve
     fig, ax = plt.subplots(figsize=(12, 6))
 
     dates = pd.to_datetime(equity_curve["date"])
     equity = equity_curve["equity"]
 
-    ax.plot(dates, equity, linewidth=2, color="#2E86AB", label="Equity")
+    ax.plot(dates, equity, linewidth=2, color="#2E86AB", label="Strategy")
     ax.axhline(
         y=result.initial_equity,
         color="#A23B72",
@@ -145,9 +154,27 @@ def _make_equity_curve_fig(result: BacktestResult) -> None:
         label=f"Initial: ${result.initial_equity:,.0f}",
     )
 
+    # SPY buy-and-hold baseline: normalized to start at initial_equity
+    if spy_df is not None and not spy_df.empty:
+        spy = spy_df.copy()
+        spy["date"] = pd.to_datetime(spy["date"])
+        start_date = dates.iloc[0]
+        end_date = dates.iloc[-1]
+        spy = spy[(spy["date"] >= start_date) & (spy["date"] <= end_date)].sort_values("date")
+        if not spy.empty:
+            spy_base = float(spy["close"].iloc[0])
+            spy_normalized = spy["close"] / spy_base * result.initial_equity
+            spy_final = float(spy_normalized.iloc[-1])
+            spy_return = (spy_final / result.initial_equity - 1) * 100
+            ax.plot(
+                spy["date"], spy_normalized,
+                linewidth=1.5, color="#9E9E9E", linestyle="--", alpha=0.8,
+                label=f"S&P 500 ({spy_return:+.1f}%)",
+            )
+
     ax.set_xlabel("Date", fontsize=12)
     ax.set_ylabel("Equity ($)", fontsize=12)
-    ax.set_title("Portfolio Equity Curve", fontsize=14, fontweight="bold")
+    ax.set_title("Portfolio Equity Curve vs S&P 500", fontsize=14, fontweight="bold")
     ax.grid(True, alpha=0.3, linestyle=":")
     ax.legend(loc="best", fontsize=10)
     ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda x, p: f"${x:,.0f}"))
