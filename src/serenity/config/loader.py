@@ -38,14 +38,16 @@ def load_config(config_dir: Path | str) -> SerenityConfig:
     backtest = BacktestConfig(**load_yaml(config_dir / "backtest.yaml"))
     data_providers = DataProvidersConfig(**load_yaml(config_dir / "data_providers.yaml"))
 
-    # Load all strategy configs (supports flat files and strategy subdirectories)
+    # Load all strategy configs from the strategies package.
+    # Each strategy lives in src/serenity/domain/strategies/<strategy>/ alongside its code.
     strategies: dict[str, StrategyConfig] = {}
-    strategies_dir = config_dir / "strategies"
-    if strategies_dir.exists():
-        for f in sorted(strategies_dir.glob("**/*.yaml")):
-            data = load_yaml(f)
-            strat = StrategyConfig(**data)
-            strategies[strat.name] = strat
+    strategies_pkg = Path(__file__).parent.parent / "domain" / "strategies"
+    for f in sorted(strategies_pkg.glob("**/*.yaml")):
+        data = load_yaml(f)
+        if "name" not in data:
+            continue  # skip non-strategy YAMLs (overlays, grids, etc.)
+        strat = StrategyConfig(**data)
+        strategies[strat.name] = strat
 
     # Load restricted symbols (compliance/legal exclusions)
     restricted = RestrictedSymbolsConfig()

@@ -18,7 +18,6 @@ from serenity.config.models import StrategyConfig
 from serenity.core.enums import Direction
 from serenity.core.models import Signal
 from serenity.domain import Strategy
-from serenity.domain.market import MarketRegime, detect_regime
 from serenity.domain.universe.sectors import load_sector_map
 
 
@@ -33,18 +32,15 @@ class PullbackStrategy(Strategy):
     - Configurable entry trigger: prior day high break OR reversal candle
     """
 
-    def __init__(self, config: StrategyConfig, spy_data: pd.DataFrame | None = None):
+    def __init__(self, config: StrategyConfig):
         """Initialize the pullback strategy.
 
         Args:
-            config:   Strategy configuration containing all parameters.
-            spy_data: SPY OHLCV DataFrame used by the regime filter.
-                      Pass None to disable the filter (graceful fallback).
+            config: Strategy configuration containing all parameters.
         """
         self._config = config
         self._params = config.parameters
         self._sector_map = load_sector_map()
-        self._spy_data = spy_data
 
         # Validate required parameters
         self._validate_parameters()
@@ -100,20 +96,6 @@ class PullbackStrategy(Strategy):
         Returns:
             List of Signal objects for symbols meeting entry criteria
         """
-        # --- Regime gate (global, blocks all signals for non-bull regimes) ---
-        use_regime_filter = self._params.get("use_regime_filter", True)
-        if use_regime_filter and self._spy_data is not None:
-            regime = detect_regime(
-                self._spy_data,
-                as_of_date,
-                ma_period=self._params.get("regime_ma_period", 200),
-                slope_period=self._params.get("regime_slope_period", 20),
-                slope_threshold=self._params.get("regime_slope_threshold", 0.005),
-            )
-            if regime != MarketRegime.BULL:
-                return []  # Sit out neutral and bear regimes
-        # --- End regime gate ---
-
         signals = []
 
         for symbol, df in data.items():

@@ -1,0 +1,58 @@
+# Pullback Strategy — v2
+# Dual MA (50/100) with ADX trend gate + RSI pullback quality gate.
+# ATR-based stop. Fixed 2.5R target, no trailing.
+# Regime handling: via risk engine overlay (not strategy-layer gate — see design/12)
+
+name: pullback_v2
+enabled: true
+universe: liquid_sp500
+instrument_mode: stocks_only
+
+parameters:
+  # Trend filter (dual MA — stronger confirmation)
+  ma_period: 50
+  ma_long_period: 100
+  use_dual_ma: true
+  ma_slope_min_periods: 20
+
+  # Pullback detection (tighter range for quality)
+  min_down_days: 3
+  max_down_days: 7
+  min_pullback_pct: 0.03
+  max_pullback_pct: 0.08
+
+  # Entry confirmation
+  entry_trigger: prior_day_high
+
+  # ADX filter (trend strength gate)
+  use_adx_filter: true
+  adx_min: 20
+  adx_period: 14
+
+  # RSI filter (pullback quality gate)
+  use_rsi_filter: true
+  rsi_min: 40
+  rsi_max: 50
+  rsi_period: 14
+
+  # Regime filter — disabled (regime handled at risk engine layer)
+  use_regime_filter: false
+
+  # Indicator periods
+  atr_period: 14
+  lookback_days: 120
+
+entry_rules:
+  min_volume: 1000000
+  max_spread_pct: 0.005
+  avoid_earnings: true
+
+stop_rules:
+  method: atr_based
+  atr_multiple: 1.2
+  atr_period: 14
+
+exit_rules:
+  primary_target_r: 2.5
+  use_trailing_stop: false
+  max_hold_days: 15

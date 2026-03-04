@@ -31,9 +31,8 @@ from serenity.domain.strategies.pullback import PullbackStrategy
 # Registry mapping config names to strategy classes.
 # Add new strategies here as they are implemented.
 STRATEGY_CLASSES = {
-    "pullback": PullbackStrategy,
-    "pullback_minimal": PullbackStrategy,
-    "pullback_filtered": PullbackStrategy,
+    "pullback_v1": PullbackStrategy,
+    "pullback_v2": PullbackStrategy,
 }
 
 
@@ -128,29 +127,17 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def _instantiate_strategy(cls, strategy_cfg, spy_df):
-    """Instantiate a strategy, passing spy_df if the constructor accepts it."""
-    try:
-        return cls(strategy_cfg, spy_data=spy_df)
-    except TypeError:
-        return cls(strategy_cfg)
-
-
-def resolve_strategies(args, config, logger, spy_df=None) -> list | None:
+def resolve_strategies(args, config, logger) -> list | None:
     """
     Resolve which strategy instances to run.
 
     If --strategy is given, run only that one.
     Otherwise, run all enabled strategies that have an implementation.
 
-    Args:
-        spy_df: SPY OHLCV DataFrame for the regime filter.  Passed to strategy
-                constructors that accept a ``spy_data`` keyword argument.
-
     Returns list of instantiated strategy objects, or None on error.
     """
     if args.strategy is not None:
-        # Single-strategy mode (backward compatible)
+        # Single-strategy mode
         name = args.strategy
         if name not in config.strategies:
             logger.error(f"Strategy '{name}' not found in config")
@@ -168,7 +155,7 @@ def resolve_strategies(args, config, logger, spy_df=None) -> list | None:
             return None
 
         logger.info(f"Running single strategy: {name}")
-        return [_instantiate_strategy(cls, strategy_cfg, spy_df)]
+        return [cls(strategy_cfg)]
 
     # Multi-strategy mode: run all enabled strategies with known implementations
     instances = []
@@ -180,7 +167,7 @@ def resolve_strategies(args, config, logger, spy_df=None) -> list | None:
         if cls is None:
             skipped.append(name)
             continue
-        instances.append(_instantiate_strategy(cls, strategy_cfg, spy_df))
+        instances.append(cls(strategy_cfg))
 
     if skipped:
         logger.warning(f"Skipped strategies (no implementation): {skipped}")
@@ -281,7 +268,7 @@ def main() -> int:
 
     # Resolve strategies
     logger.info("Resolving strategies...")
-    strategies = resolve_strategies(args, config, logger, spy_df=spy_df)
+    strategies = resolve_strategies(args, config, logger)
     if strategies is None:
         return 1
 

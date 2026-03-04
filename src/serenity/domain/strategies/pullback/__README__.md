@@ -327,7 +327,7 @@ if drawdown > 0.15:  # 15% drawdown
 - [ ] Implement entry trigger (break of prior day high)
 - [ ] Implement stop logic (below pullback low)
 - [ ] Implement exit logic (2.5R target)
-- [ ] Create config file (`config/strategies/pullback.yaml`)
+- [ ] Create config file (`src/serenity/domain/strategies/pullback/pullback_v*.yaml`)
 - [ ] Write unit tests (setup detection, entry logic, stop placement)
 - [ ] Backtest on 2020-2024 data
 - [ ] Walk-forward validation (IS/OOS)
@@ -391,7 +391,7 @@ if drawdown > 0.15:  # 15% drawdown
 
 **Next Steps:**
 1. Review and approve this draft
-2. Create initial `config/strategies/pullback.yaml`
+2. Create initial `src/serenity/domain/strategies/pullback/pullback_v*.yaml`
 3. Implement `PullbackStrategy` class skeleton
 4. Implement indicator calculations (MA, ATR)
 5. Implement entry logic
