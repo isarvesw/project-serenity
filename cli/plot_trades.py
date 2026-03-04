@@ -92,11 +92,11 @@ def resolve_results_dir(results_arg: Path) -> Path:
     - Base dir:           output/backtest/                                           → latest run across all strategies
 
     Run directory naming (produced by cli/backtest.py):
-      YYYYMMDD_HHMMSS           — in-progress (no trades.csv yet)
+      YYYYMMDD_HHMMSS           — in-progress (no summary.pdf yet)
       YYYYMMDD_HHMMSS-HHMMSS   — completed successfully
       YYYYMMDD_HHMMSS-error     — failed run (no valid results)
     """
-    if (results_arg / "trades.csv").exists():
+    if (results_arg / "summary.pdf").exists():
         return results_arg  # already pointing at a specific run dir
 
     # Collect all run dirs (two levels deep: strategy/run or one level: run)
@@ -104,16 +104,16 @@ def resolve_results_dir(results_arg: Path) -> Path:
     for child in results_arg.iterdir():
         if not child.is_dir():
             continue
-        if (child / "trades.csv").exists():
+        if (child / "summary.pdf").exists():
             candidates.append(child)          # one level deep
         else:
             for grandchild in child.iterdir():
-                if grandchild.is_dir() and (grandchild / "trades.csv").exists():
+                if grandchild.is_dir() and (grandchild / "summary.pdf").exists():
                     candidates.append(grandchild)   # two levels deep
 
     if not candidates:
         logger.error(
-            f"No run directories with trades.csv found under {results_arg}. "
+            f"No completed run directories found under {results_arg}. "
             "Run cli/backtest.py first."
         )
         sys.exit(1)
@@ -127,7 +127,7 @@ def resolve_results_dir(results_arg: Path) -> Path:
 
 def load_trades(results_dir: Path) -> pd.DataFrame:
     """Load trades.csv produced by cli/backtest.py."""
-    path = results_dir / "trades.csv"
+    path = results_dir / "details" / "data" / "trades.csv"
     if not path.exists():
         logger.error(f"trades.csv not found at {path}.")
         sys.exit(1)
@@ -296,7 +296,7 @@ def main() -> int:
 
     results_dir = resolve_results_dir(Path(args.results))
     data_dir = Path(args.data_dir)
-    output_dir = Path(args.output) if args.output else results_dir / "trades"
+    output_dir = Path(args.output) if args.output else results_dir / "details" / "trades"
     output_dir.mkdir(parents=True, exist_ok=True)
 
     trades = load_trades(results_dir)
@@ -310,7 +310,7 @@ def main() -> int:
     selected_chrono = selected.sort_values("entry_date")
 
     ok = 0
-    pdf_path = output_dir / "trades.pdf"
+    pdf_path = results_dir / "trades.pdf"  # root-level, alongside summary.pdf
     with PdfPages(pdf_path) as pdf:
         for _, trade in selected_chrono.iterrows():
             symbol = trade["symbol"]
@@ -331,7 +331,7 @@ def main() -> int:
                 plt.close(fig)
                 ok += 1
 
-    logger.info(f"  Saved: trades.pdf ({ok} pages)")
+    logger.info(f"  Saved: {pdf_path} ({ok} pages)")
     logger.info(f"\nDone. {ok}/{len(selected)} charts saved to {output_dir}/")
     return 0
 

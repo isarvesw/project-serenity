@@ -17,32 +17,31 @@ def plot_backtest_results(
     save_dir: str | Path,
     show: bool = False,
     spy_df: pd.DataFrame | None = None,
+    pdf_path: str | Path | None = None,
 ) -> None:
     """Generate and save all standard backtest charts.
 
-    Creates three charts and a combined PDF report:
-    1. Equity curve - portfolio value over time (with optional SPY baseline)
-    2. Drawdown - drawdown percentage over time
-    3. R-distribution - histogram of R-multiples
-    4. report.pdf - all three combined into one document
+    Saves three PNG charts to save_dir and a combined PDF to pdf_path.
 
     Args:
         result: BacktestResult from a backtest run.
-        save_dir: Directory to save chart images.
+        save_dir: Directory to save chart PNG images (details/charts/).
         show: If True, display charts interactively (default: False).
         spy_df: Optional SPY OHLCV DataFrame for buy-and-hold baseline.
-            Normalized to start at initial_equity for direct $ comparison.
+        pdf_path: Path for the combined PDF report. Defaults to
+            save_dir/summary.pdf if not provided.
     """
     save_path = Path(save_dir)
     save_path.mkdir(parents=True, exist_ok=True)
 
-    # Generate each chart
+    # Generate each PNG chart
     plot_equity_curve(result, save_path / "equity_curve.png", show=show, spy_df=spy_df)
     plot_drawdown(result, save_path / "drawdown.png", show=show)
     plot_r_distribution(result, save_path / "r_distribution.png", show=show)
 
-    # Combined PDF report
-    plot_pdf_report(result, save_path / "report.pdf", spy_df=spy_df)
+    # Combined PDF — caller can redirect to run root (summary.pdf)
+    resolved_pdf_path = Path(pdf_path) if pdf_path else save_path / "summary.pdf"
+    plot_pdf_report(result, resolved_pdf_path, spy_df=spy_df)
 
 
 def plot_pdf_report(

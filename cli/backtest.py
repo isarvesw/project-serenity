@@ -390,31 +390,41 @@ def main() -> int:
     print(format_metrics_report(result))
     print()
 
-    # Always save trades + equity curve CSVs for downstream analysis / trade viz
+    # Output layout:
+    #   <run>/summary.pdf         ← combined KPI report (root)
+    #   <run>/details/charts/     ← equity curve, drawdown, R-dist PNGs
+    #   <run>/details/data/       ← equity_curve.csv, trades.csv
+    #   <run>/details/trades/     ← per-trade PNGs (written by plot_trades.py)
+    details_dir = results_dir / "details"
+    charts_dir = details_dir / "charts"
+    data_dir = details_dir / "data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+
     trades_df = result.trades_to_dataframe()
     if not trades_df.empty:
-        trades_csv = results_dir / "trades.csv"
+        trades_csv = data_dir / "trades.csv"
         trades_df.to_csv(trades_csv, index=False)
         logger.info(f"Trades saved: {trades_csv} ({len(trades_df)} rows)")
 
     if not result.equity_curve.empty:
-        eq_csv = results_dir / "equity_curve.csv"
+        eq_csv = data_dir / "equity_curve.csv"
         result.equity_curve.to_csv(eq_csv, index=False)
         logger.info(f"Equity curve saved: {eq_csv}")
 
-    logger.info(f"Saving charts to {results_dir}...")
+    logger.info(f"Saving charts to {charts_dir}...")
     try:
         plot_backtest_results(
             result,
-            save_dir=results_dir,
+            save_dir=charts_dir,
             show=args.show_charts,
             spy_df=spy_df,
+            pdf_path=results_dir / "summary.pdf",
         )
-        logger.info("Charts saved:")
-        logger.info(f"  - {results_dir / 'equity_curve.png'}")
-        logger.info(f"  - {results_dir / 'drawdown.png'}")
-        logger.info(f"  - {results_dir / 'r_distribution.png'}")
-        logger.info(f"  - {results_dir / 'report.pdf'}")
+        logger.info("Artifacts saved:")
+        logger.info(f"  - {results_dir / 'summary.pdf'}")
+        logger.info(f"  - {charts_dir / 'equity_curve.png'}")
+        logger.info(f"  - {charts_dir / 'drawdown.png'}")
+        logger.info(f"  - {charts_dir / 'r_distribution.png'}")
     except Exception as e:
         logger.error(f"Failed to save charts: {e}")
         return 1
