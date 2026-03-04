@@ -1,0 +1,7 @@
+description: Trailing stop activates after 2.5R, trails at 2× ATR
+exit_rules:
+  primary_target_r: 2.5
+  use_trailing_stop: true
+  trailing:
+    atr_multiple: 2.0
+    activate_after_r: 2.5

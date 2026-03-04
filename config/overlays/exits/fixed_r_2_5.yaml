@@ -1,0 +1,4 @@
+description: Fixed 2.5R target — no trailing stop
+exit_rules:
+  primary_target_r: 2.5
+  use_trailing_stop: false

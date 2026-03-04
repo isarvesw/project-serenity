@@ -173,7 +173,7 @@ def main() -> int:
         return 1
 
     # Generate combos
-    combos = generate_combos(grid_cfg, base_strategy_cfg)
+    combos = generate_combos(grid_cfg, base_strategy_cfg, config_dir=Path(args.config_dir))
     console.info(f"Grid: {grid_cfg.base_strategy} — {len(combos)} combos")
     console.info(f"Date range: {start_date} → {end_date}")
 

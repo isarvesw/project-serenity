@@ -21,6 +21,7 @@ from serenity.analytics.reports import format_metrics_report
 from serenity.execution import BacktestEngine
 from serenity.execution import FillSimulator
 from serenity.config.loader import load_config
+from serenity.config.overlay import apply_overlays, load_overlay
 from serenity.platform import YFinanceProvider
 from serenity.platform import DataStore
 from serenity.platform import DataService
@@ -124,6 +125,20 @@ def parse_args() -> argparse.Namespace:
         help="Display charts interactively (in addition to saving)",
     )
 
+    parser.add_argument(
+        "--overlay",
+        type=str,
+        action="append",
+        metavar="NAME",
+        dest="overlays",
+        help=(
+            "Apply an overlay patch to the strategy config. "
+            "NAME is relative to config/overlays/ without .yaml extension "
+            "(e.g. --overlay stops/atr_stop). "
+            "Requires --strategy. Can be specified multiple times."
+        ),
+    )
+
     return parser.parse_args()
 
 
@@ -136,6 +151,8 @@ def resolve_strategies(args, config, logger) -> list | None:
 
     Returns list of instantiated strategy objects, or None on error.
     """
+    overlays = getattr(args, "overlays", None) or []
+
     if args.strategy is not None:
         # Single-strategy mode
         name = args.strategy
@@ -154,6 +171,16 @@ def resolve_strategies(args, config, logger) -> list | None:
             logger.error(f"Strategy '{name}' has no implementation registered in STRATEGY_CLASSES")
             return None
 
+        # Apply overlays if specified
+        if overlays:
+            try:
+                patches = [load_overlay(o, args.config_dir) for o in overlays]
+                strategy_cfg = apply_overlays(strategy_cfg, patches)
+                logger.info(f"Overlays applied: {overlays}")
+            except FileNotFoundError as e:
+                logger.error(str(e))
+                return None
+
         logger.info(f"Running single strategy: {name}")
         return [cls(strategy_cfg)]
 
@@ -168,6 +195,9 @@ def resolve_strategies(args, config, logger) -> list | None:
             skipped.append(name)
             continue
         instances.append(cls(strategy_cfg))
+
+    if overlays:
+        logger.warning("--overlay is ignored in multi-strategy mode (requires --strategy)")
 
     if skipped:
         logger.warning(f"Skipped strategies (no implementation): {skipped}")

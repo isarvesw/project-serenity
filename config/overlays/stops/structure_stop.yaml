@@ -1,0 +1,4 @@
+description: Structure stop — below the pullback low with a 0.2 ATR buffer
+stop_rules:
+  method: pullback_low
+  buffer_atr_multiple: 0.2

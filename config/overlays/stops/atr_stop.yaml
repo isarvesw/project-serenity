@@ -1,0 +1,4 @@
+description: ATR-based stop — 1.2× ATR below entry price
+stop_rules:
+  method: atr_multiple
+  atr_multiple: 1.2
