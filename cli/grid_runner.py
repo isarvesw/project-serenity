@@ -39,6 +39,7 @@ from serenity.platform import DataService, DataStore, YFinanceProvider
 STRATEGY_CLASSES = {
     "pullback_v1": PullbackStrategy,
     "pullback_v2": PullbackStrategy,
+    "pullback_v3": PullbackStrategy,
 }
 
 

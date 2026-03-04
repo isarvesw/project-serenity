@@ -34,6 +34,7 @@ from serenity.domain.strategies.pullback import PullbackStrategy
 STRATEGY_CLASSES = {
     "pullback_v1": PullbackStrategy,
     "pullback_v2": PullbackStrategy,
+    "pullback_v3": PullbackStrategy,
 }
 
 
