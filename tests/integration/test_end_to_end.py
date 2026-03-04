@@ -45,13 +45,12 @@ class SimpleTestStrategy(Strategy):
             return []
 
         df = data["TEST"]
-        df_to_date = df[df["date"] <= pd.Timestamp(as_of_date)]
 
-        if len(df_to_date) < 20:
+        if len(df) < 20:
             return []
 
         # Get current price
-        current_row = df_to_date.iloc[-1]
+        current_row = df.iloc[-1]
         current_price = current_row["close"]
 
         # Simple signal: buy with 5% stop, 10% target

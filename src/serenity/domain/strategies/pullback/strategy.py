@@ -99,10 +99,6 @@ class PullbackStrategy(Strategy):
         signals = []
 
         for symbol, df in data.items():
-            # Filter data up to as_of_date
-            # Note: date column is datetime.date, as_of_date is also datetime.date
-            df = df[df["date"] <= as_of_date].copy()
-
             if len(df) < self.required_lookback_days:
                 continue  # Not enough data
 
@@ -141,42 +137,33 @@ class PullbackStrategy(Strategy):
             - Price > short MA
             - Short MA > long MA
         """
-        # Calculate primary MA
         ma_period = self._params["ma_period"]
-        ma_series = ta.sma(df["close"], length=ma_period)
+        closes = df["close"].to_numpy()
 
-        if ma_series is None or len(ma_series) == 0:
-            return False  # Can't calculate MA
+        if len(closes) < ma_period:
+            return False
 
-        df["ma"] = ma_series
-        current = df.iloc[-1]
+        ma_current = closes[-ma_period:].mean()
 
         # Check price above MA
-        if pd.isna(current["ma"]) or current["close"] <= current["ma"]:
+        if closes[-1] <= ma_current:
             return False
 
         # Check MA slope (rising over ma_slope_min_periods)
         slope_periods = self._params.get("ma_slope_min_periods", 20)
-        if len(df) >= ma_period + slope_periods:
-            ma_current = current["ma"]
-            ma_past = df.iloc[-slope_periods]["ma"]
-            if pd.isna(ma_past) or ma_current <= ma_past:
+        if len(closes) >= ma_period + slope_periods:
+            end_idx = len(closes) - slope_periods + 1
+            ma_past = closes[end_idx - ma_period : end_idx].mean()
+            if ma_current <= ma_past:
                 return False
 
         # Enhanced: Dual MA check
         if self._params.get("use_dual_ma", False):
             ma_long_period = self._params.get("ma_long_period", 100)
-            ma_long_series = ta.sma(df["close"], length=ma_long_period)
-
-            if ma_long_series is None or len(ma_long_series) == 0:
+            if len(closes) < ma_long_period:
                 return False
-
-            df["ma_long"] = ma_long_series
-
-            # Re-fetch current row after adding ma_long column
-            current_ma_long = df.iloc[-1]["ma_long"]
-
-            if pd.isna(current_ma_long) or current["ma"] <= current_ma_long:
+            ma_long_current = closes[-ma_long_period:].mean()
+            if ma_current <= ma_long_current:
                 return False
 
         return True
@@ -200,11 +187,12 @@ class PullbackStrategy(Strategy):
         max_pullback_pct = self._params["max_pullback_pct"]
 
         current = df.iloc[-1]
+        closes = df["close"].to_numpy()
 
         # Method 1: Consecutive down days
         consecutive_down = 0
-        for i in range(len(df) - 1, 0, -1):
-            if df.iloc[i]["close"] < df.iloc[i - 1]["close"]:
+        for i in range(len(closes) - 1, 0, -1):
+            if closes[i] < closes[i - 1]:
                 consecutive_down += 1
             else:
                 break

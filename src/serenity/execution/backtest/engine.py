@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import bisect
 import logging
 import uuid
 from dataclasses import dataclass, field, replace
@@ -22,6 +23,10 @@ from serenity.domain.market.regime import detect_regime
 from serenity.domain.risk.wash_sale import WashSaleTracker
 
 logger = logging.getLogger(__name__)
+
+# Module-level preprocessing cache: keyed on id(data) to avoid re-processing
+# the same dataset across multiple engine.run() calls (e.g. grid sweeps).
+_PREPROCESS_CACHE: dict[int, tuple] = {}
 
 
 @dataclass
@@ -110,20 +115,30 @@ class BacktestEngine:
             logger.warning("No trading days in date range")
             return self._build_result(portfolio)
 
-        # Pre-index data by date for fast lookup
-        data_by_date: dict[str, dict[date, pd.Series]] = {}
-        for symbol, df in data.items():
-            df = df.copy()
-            df["date"] = pd.to_datetime(df["date"]).dt.date
-            indexed = {row["date"]: row for _, row in df.iterrows()}
-            data_by_date[symbol] = indexed
+        # Pre-process data once: convert dates, sort, and build bisect index.
+        # Cached by id(data) so grid sweeps sharing the same dataset skip this step.
+        cache_key = id(data)
+        if cache_key not in _PREPROCESS_CACHE:
+            data_sorted: dict[str, pd.DataFrame] = {}
+            data_date_lists: dict[str, list] = {}
+            data_by_date: dict[str, dict[date, dict]] = {}
+            for symbol, df in data.items():
+                df = df.copy()
+                df["date"] = pd.to_datetime(df["date"]).dt.date
+                df = df.sort_values("date").reset_index(drop=True)
+                data_sorted[symbol] = df
+                data_date_lists[symbol] = df["date"].tolist()
+                data_by_date[symbol] = df.set_index("date").to_dict("index")
+            _PREPROCESS_CACHE[cache_key] = (data_sorted, data_date_lists, data_by_date)
+        else:
+            data_sorted, data_date_lists, data_by_date = _PREPROCESS_CACHE[cache_key]
 
         # Pre-index VIX by date for fast daily lookup
         vix_by_date: dict[date, float] = {}
         if vix_data is not None and not vix_data.empty:
             vix_df = vix_data.copy()
             vix_df["date"] = pd.to_datetime(vix_df["date"]).dt.date
-            vix_by_date = {row["date"]: float(row["close"]) for _, row in vix_df.iterrows()}
+            vix_by_date = dict(zip(vix_df["date"], vix_df["close"].astype(float)))
 
         # Normalize SPY data for regime detection (only used when regime_adjustment configured)
         spy_df_normalized: pd.DataFrame | None = None
@@ -158,7 +173,7 @@ class BacktestEngine:
 
             # 3. Run strategies to generate new signals
             # Build data slices up to current date for each symbol
-            data_slice = self._get_data_slice(data, current_date)
+            data_slice = self._get_data_slice(data_sorted, data_date_lists, current_date)
             new_signals: list[Signal] = []
             for strategy in self._strategies:
                 try:
@@ -216,7 +231,7 @@ class BacktestEngine:
     def _check_exits(
         self,
         portfolio: PortfolioState,
-        data_by_date: dict[str, dict[date, pd.Series]],
+        data_by_date: dict[str, dict[date, dict]],
         current_date: date,
     ) -> None:
         """Check stop, target, and trailing stop exits.
@@ -299,7 +314,7 @@ class BacktestEngine:
     def _fill_pending_orders(
         self,
         portfolio: PortfolioState,
-        data_by_date: dict[str, dict[date, pd.Series]],
+        data_by_date: dict[str, dict[date, dict]],
         fill_date: date,
     ) -> None:
         """Fill pending orders from previous day."""
@@ -391,7 +406,7 @@ class BacktestEngine:
     def _calculate_position_value(
         self,
         positions: dict[str, Position],
-        data_by_date: dict[str, dict[date, pd.Series]],
+        data_by_date: dict[str, dict[date, dict]],
         current_date: date,
     ) -> float:
         """Calculate total market value of open positions."""
@@ -415,7 +430,7 @@ class BacktestEngine:
 
     def _compute_atr(
         self,
-        symbol_data: dict[date, pd.Series],
+        symbol_data: dict[date, dict],
         as_of_date: date,
         period: int = 14,
     ) -> float:
@@ -433,16 +448,21 @@ class BacktestEngine:
         return float(np.mean(true_ranges)) if true_ranges else 0.0
 
     def _get_data_slice(
-        self, data: dict[str, pd.DataFrame], as_of_date: date
+        self,
+        data_sorted: dict[str, pd.DataFrame],
+        data_date_lists: dict[str, list],
+        as_of_date: date,
     ) -> dict[str, pd.DataFrame]:
-        """Get data up to and including as_of_date for each symbol."""
+        """Get data up to and including as_of_date for each symbol.
+
+        Uses pre-sorted DataFrames and bisect for O(log n) lookups instead of
+        O(n) boolean masking with repeated pd.to_datetime() conversions.
+        """
         result: dict[str, pd.DataFrame] = {}
-        for symbol, df in data.items():
-            dates = pd.to_datetime(df["date"]).dt.date
-            mask = dates <= as_of_date
-            sliced = df[mask]
-            if not sliced.empty:
-                result[symbol] = sliced
+        for symbol, df in data_sorted.items():
+            idx = bisect.bisect_right(data_date_lists[symbol], as_of_date)
+            if idx > 0:
+                result[symbol] = df.iloc[:idx]
         return result
 
     def _build_result(self, portfolio: PortfolioState) -> BacktestResult:
