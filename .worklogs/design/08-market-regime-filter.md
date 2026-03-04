@@ -1,8 +1,15 @@
-# Design: Market Regime Filter
+# Design: Market Regime Filter (Binary Gate)
 
-**Status:** Implemented (pullback_minimal v1)
+**Status:** SUPERSEDED — see `design/12-regime-as-risk-modifier.md`
+**Superseded by:** D-033 (regime is a risk modifier, not a strategy gate)
 **Related plan:** plans/03-multi-strategy-plan.md
 **Trace:** `src/serenity/domain/market/regime.py`, `config/strategies/pullback/pullback_minimal.yaml`
+
+> ⚠️ The binary gate model described here (BULL=trade, NEUTRAL/BEAR=skip) is the
+> **wrong architecture**. It is implemented in `pullback_minimal.yaml` and must be
+> removed. The regime detection logic (`detect_regime()`) is still valid and reused —
+> only the application (gate vs risk modifier) changes. See design/12 for the
+> correct model.
 
 ---
 

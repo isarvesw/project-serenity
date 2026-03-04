@@ -1,8 +1,39 @@
 # Design: Kill Switch Release Mechanism
 
 **Created:** 2026-03-03
-**Status:** APPROVED — implementation pending
+**Status:** SUPERSEDED — see `design/14-risk-ladder.md`
 **Related:** `src/serenity/domain/risk/kill_switch.py`, `src/serenity/domain/market/regime.py`
+
+---
+
+## ⚠️ Superseded
+
+This doc described a binary kill switch (LIVE → HALTED). The design has been
+replaced by the **four-state risk ladder** in `design/14-risk-ladder.md`:
+Normal → Caution → Defensive → Kill Switch, with graduated R and heat cap
+reductions at each level. Release is time-based (10-day cooldown), not
+regime-based. Kept for historical reference only.
+
+---
+
+## ⚠️ Original Flag (now resolved)
+
+D-031 proposed regime recovery (BULL + N-day confirmation) as the release
+condition for all three triggers. This is now FLAGGED because it leaks
+regime-switching logic into the kill switch.
+
+Per `design/12-regime-as-risk-modifier.md` and D-033: regime is a risk modifier,
+not a strategy gate. Tying kill switch release to "regime turns BULL" is regime
+switching by another name. The kill switch is a **performance safety valve** —
+its release should be performance-based or time-based, not regime-based.
+
+Proposed direction for reconsideration:
+- Release based on rolling window naturally flushing (old bad trades age out)
+- OR time-based cooldown after trigger (N trading days, regime-agnostic)
+- OR paper trading mode recovery (future — requires live execution layer)
+
+This doc is kept for historical reference. Decisions D-031 is FLAGGED.
+Resolution needed before implementation.
 
 ---
 

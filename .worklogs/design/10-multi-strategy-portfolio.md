@@ -22,19 +22,22 @@ The right unit of analysis is the **portfolio**, not the strategy.
 
 ## The Regime-Strategy Matrix
 
-Each strategy has a natural regime affinity. The portfolio should always have
-something working:
+Each strategy has a natural regime affinity. All strategies run in all regimes —
+but at different exposure levels. No strategy is fully switched off.
 
 ```
-Regime          Pullback    Mean Reversion    Breakout    Volatility
-────────────────────────────────────────────────────────────────────
-Bull (trend)      ✅ fires      ⬜ rare           ✅ fires     ⬜ low
-Neutral (chop)    ⬜ sits out   ✅ fires          ⬜ low       ✅ fires
-Bear              ⬜ sits out   ✅ fires (careful) ⬜ sits out  ✅ fires
+Regime          Pullback       Mean Reversion    Breakout       Volatility
+─────────────────────────────────────────────────────────────────────────────
+Bull (trend)    full exposure  reduced            full exposure  reduced
+Neutral (chop)  reduced        full exposure      reduced        full exposure
+Bear            minimal        full exposure      minimal        full exposure
 ```
 
-In a 3–5 strategy portfolio, capital migrates to whichever strategy fits the
-current regime. The aggregate equity curve should be:
+Per `design/12-regime-as-risk-modifier.md`: regime adjusts R scale and heat cap,
+not strategy on/off. "Minimal" means ~0.25× normal position size — the strategy
+stays active and calibrated, but risk is tightly controlled.
+
+In a 3–5 strategy portfolio, the aggregate equity curve should be:
 - Smoother than any individual strategy
 - Lower maximum drawdown (regime diversification)
 - More consistent returns across calendar years

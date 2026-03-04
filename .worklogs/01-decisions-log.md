@@ -1471,7 +1471,7 @@ because 20-trade PF variance is enormous at a 28% win rate.
 ```markdown
 ## D-030: Three-State Market Regime Filter — SPY 200MA Slope
 **Date:** 2026-03-03
-**Status:** CONFIRMED
+**Status:** FLAGGED — detection logic is correct; application as binary gate is superseded by D-033
 **Context:** Pullback strategy suffers badly in bear markets (2022 driving 23%+ max DD).
   Entering pullbacks in a falling market chases falling knives.
 **Decision:** Implement a global regime gate using SPY 200MA slope. Three states:
@@ -1502,7 +1502,7 @@ because 20-trade PF variance is enormous at a 28% win rate.
 
 ## D-031: Kill Switch Release — Regime-Based for Expectancy/PF, Equity Recovery for Drawdown
 **Date:** 2026-03-03
-**Status:** CONFIRMED — implementation pending
+**Status:** SUPERSEDED — replaced by D-039 (four-state risk ladder)
 **Context:** Kill switch has no release mechanism. 2021–2024 backtest shows 2.5 years of
   zero activity after kill switch fired in late 2021 crash. Rolling trade window permanently
   polluted by bad trades from the triggering period.
@@ -1552,6 +1552,144 @@ because 20-trade PF variance is enormous at a 28% win rate.
 
 **Trace:**
 - `design/10-multi-strategy-portfolio.md` — full design with roadmap and metrics framework
+
+---
+
+## D-033: Regime is a Risk Modifier, Not a Strategy Gate
+**Date:** 2026-03-03
+**Status:** CONFIRMED — supersedes D-030 application layer
+**Context:** Binary regime gate (BULL=trade, NEUTRAL/BEAR=skip) baked into strategy
+  layer is the wrong architecture. Discovered via deep-dive doc 08-strategies-vs-regimes.md.
+**Decision:** Regime detection (`detect_regime()`) remains valid. How it is applied
+  changes entirely: regime adjusts R scale and heat cap in the risk engine; strategies
+  generate signals in all regimes. No strategy is ever fully switched off by regime.
+**Rationale:**
+- Strategies should experience regimes, not be gated by them (deep-dive doc principle)
+- Misclassification risk: binary gates fire too early/late as markets transition gradually
+- Wrong layer: strategy's job is finding setups; risk engine's job is sizing
+- "Survive cheaply" in bad regimes is better than "go blind" — strategy stays calibrated
+- Enables clean overlay architecture: regime overlays patch risk params, not entry logic
+
+**Practical mapping:**
+- BULL: r_scale=1.0, heat_cap_scale=1.0 (full deployment)
+- NEUTRAL: r_scale=0.5, heat_cap_scale=0.5 (reduced exposure)
+- BEAR: r_scale=0.25, heat_cap_scale=0.25 (minimal exposure, survive cheaply)
+
+**Supersedes:** D-030 (application as binary gate)
+**Flags:** D-031 (regime-based kill switch release is regime-switching by another name)
+**Trace:** `design/12-regime-as-risk-modifier.md`
+
+---
+
+## D-034: Config and Experiment Architecture — Lab Pipeline
+**Date:** 2026-03-03
+**Status:** CONFIRMED — design complete, implementation pending
+**Context:** Named configs can't cover the combinatorial space of strategy variants ×
+  stop methods × exit rules × regime settings × parameter values. Naming standard
+  was constraining what we could test — "fish line vs net" problem.
+**Decision:** Three-layer architecture:
+  1. Named configs (v1, v2) — promoted winners only, identity defined by core signal logic
+  2. Overlays — strategy-agnostic patches for stops/exits/regime, live in `config/overlays/`
+  3. Grid configs — lab only, two types: `pullback_flatgrid` (coarse cross-product) →
+     `pullback_focusgrid` (targeted drill-in). Results tracked by experiment ID, not name.
+**Rationale:**
+- Lab needs a net, not a fish line — no naming constraints on exploration
+- Names imply stability and promotion; unnamed grid runs are disposable
+- Overlays are cross-cutting (same ATR stop applies to any strategy) → shared location
+- Coarse-to-fine pipeline: flatgrid identifies promising regions, focusgrid drills in,
+  winner gets promoted to a named config
+**Trace:** `design/13-config-and-experiment-architecture.md`
+
+---
+
+## D-035: Overlays are Strategy-Agnostic and Live in config/overlays/
+**Date:** 2026-03-03
+**Status:** CONFIRMED — design complete, implementation pending
+**Context:** Stop method, trailing exit, and regime adjustment are orthogonal to core
+  signal logic and apply to any strategy. Housing them inside strategy directories
+  creates duplication and coupling.
+**Decision:** Overlays live in `config/overlays/{stops,exits,regime}/`. They are
+  partial config patches deep-merged onto a base config at load time. The same
+  `atr_stop.yaml` overlay works for pullback, mean reversion, and breakout.
+**Constraint:** Requires standardized config key paths for overlay-able dimensions
+  (`stop_rules.*`, `exit_rules.*`, `risk_adjustments.*`) across all strategy configs.
+**Trace:** `design/13-config-and-experiment-architecture.md`
+
+---
+
+## D-036: Portfolio-Level Kill Switch — Global Phase 1 Gate
+**Date:** 2026-03-03
+**Status:** SUPERSEDED — folded into D-039 (risk ladder Kill Switch state at ≥ 20% DD)
+
+---
+
+## D-037: Wash Sale — Track Now, Don't Block
+**Date:** 2026-03-03
+**Status:** CONFIRMED — implementation pending
+**Context:** Wash sale rule prevents claiming a tax loss if the same security is
+  repurchased within 30 days of selling at a loss. Deep-dive doc 09 clarifies:
+  wash sale is a tax accounting rule, not a trading rule — don't let it gate entries.
+**Decision:** Track wash sale events for accounting accuracy but do not block trades.
+  Log a warning when a wash sale would occur. Configurable via `track_wash_sales: true`
+  in backtest config (default: true). No blocking behaviour.
+**Rationale:**
+- "Strategy first, accounting second" — thesis principle from deep-dive 09
+- Blocking would distort backtests vs real trading where the rule applies post-facto
+- Tracking keeps performance reporting honest (deferred losses, adjusted cost basis)
+- Configurable flag allows disabling in early lab runs where tax tracking is noise
+**Not implemented:** wash sale is not yet in the codebase. Build as track-only from the start.
+**Trace:** `design/11-signal-pipeline-architecture.md` — Phase 3 signal validation (warning, not gate)
+**Source:** `docs/ai-chats/deep-dives/09-was-sales.md`
+
+---
+
+## D-038: Ethical Deny List — Symbols Grouped by Category
+**Date:** 2026-03-03
+**Status:** CONFIRMED — implementation pending
+**Context:** Universe deny list is currently symbol-specific and flat. Ethical
+  filtering needs semantic organization.
+**Decision:** Symbols only (not sector-level), but structured as named groups:
+  tobacco, weapons, private_prisons, etc. Each group contains explicit ticker list.
+**Example config:**
+```yaml
+ethical_denylist:
+  tobacco: [MO, PM, BTI]
+  weapons: [LMT, RTX, NOC]
+  private_prisons: [GEO, CXW]
+```
+**Rationale:**
+- Symbol-level precision: only blocks what we consciously choose to exclude
+- Grouped structure makes it readable, auditable, and easy to extend
+- Semantic grouping allows future sector-level blocking without breaking structure
+- Flat symbol list would lose the reasoning behind why each symbol is excluded
+**Trace:** `design/11-signal-pipeline-architecture.md` — Phase 0 universe construction
+
+---
+
+## D-039: Four-State Risk Ladder — Graduated Risk Reduction
+**Date:** 2026-03-03
+**Status:** CONFIRMED — implementation pending
+**Context:** Binary kill switch (on/off) is too coarse. Systems fail because they
+  only have two states: Normal → Panic. A graduated ladder prevents this.
+  Deep-dive docs 10 and 11 establish the risk ladder as the right architecture,
+  anchored to 20% max drawdown tolerance.
+**Decision:** Replace binary kill switch with a four-state risk ladder:
+  Normal (1R, 5R heat) → Caution (0.75R, 4R heat) → Defensive (0.5R, 3R heat)
+  → Kill Switch (no new entries). Triggered by portfolio DD thresholds (8%/14%/20%)
+  OR per-strategy consecutive loss streaks (6/8/10). Only R and heat cap change —
+  never strategy logic.
+**Recovery:** Kill Switch → 10-day pause → restart at Defensive → climb gradually.
+  Caution→Normal requires DD < 5%. No instant jumps.
+**Additional rule:** No Lab→production promotions when in Defensive or Kill Switch.
+**Rationale:**
+- Gradually de-risks before reaching the kill switch — makes kill switch rare
+- Per-strategy loss streaks + portfolio DD are orthogonal and independent triggers
+- Time-based release (10 days) is simple, mechanical, not regime-dependent
+- Regime modifier (design/12) and risk ladder compose independently
+- "Climbing up slower than climbing down" prevents overconfidence after recovery
+**Supersedes:** D-031 (regime-based release), D-036 (portfolio kill switch)
+**Trace:** `design/14-risk-ladder.md`
+**Source:** `docs/ai-chats/deep-dives/10-kill-switch.md`, `docs/ai-chats/deep-dives/11-risk-ladder.md`
 
 ---
 

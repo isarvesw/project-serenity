@@ -1,7 +1,7 @@
 # Q-005: Kill Switch Architecture — Unresolved
 
 **Date:** 2026-03-03
-**Status:** OPEN — user flagged a blindspot, returning to this later
+**Status:** FLAGGED — regime-based release (Option A) now conflicts with D-033; needs new resolution
 
 ---
 
@@ -71,6 +71,22 @@ think it through. Return to this after the architectural discussion on
 [topic TBD from next conversation segment].
 
 ---
+
+## Update (2026-03-03)
+
+D-033 established that regime is a risk modifier, not a gate. This invalidates
+Option A (per-regime-cycle window) as the kill switch release mechanism — it ties
+kill switch release to regime transitions, which is regime-switching logic.
+
+Kill switch release should be **performance-based or time-based**, not regime-based:
+- **Time-based**: N trading days cooldown after trigger fires (simple, no regime coupling)
+- **Performance-based**: rolling window naturally flushes as new trades come in
+  (this is already how the window works — just needs enough time)
+- **Paper trading recovery**: strategy proves recovery on paper before re-engaging live
+  (future — requires live execution layer)
+
+The "blindspot" the user flagged may have been precisely this: that regime-based
+release is just regime-switching by another name. Resolution pending.
 
 ## Related
 
