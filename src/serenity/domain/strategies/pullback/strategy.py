@@ -229,7 +229,9 @@ class PullbackStrategy(Strategy):
             adx_min = self._params.get("adx_min", 20)
             adx_period = self._params.get("adx_period", 14)
 
-            adx_df = ta.adx(df["high"], df["low"], df["close"], length=adx_period)
+            # Only pass enough rows for ADX to converge (3× period is sufficient)
+            adx_tail = df.tail(adx_period * 3 + 1)
+            adx_df = ta.adx(adx_tail["high"], adx_tail["low"], adx_tail["close"], length=adx_period)
             if adx_df is not None and f"ADX_{adx_period}" in adx_df.columns:
                 current_adx = adx_df[f"ADX_{adx_period}"].iloc[-1]
                 if current_adx < adx_min:
@@ -241,7 +243,8 @@ class PullbackStrategy(Strategy):
             rsi_max = self._params.get("rsi_max", 50)
             rsi_period = self._params.get("rsi_period", 14)
 
-            rsi = ta.rsi(df["close"], length=rsi_period)
+            # Only pass enough rows for RSI to converge (3× period is sufficient)
+            rsi = ta.rsi(df["close"].tail(rsi_period * 3 + 1), length=rsi_period)
             if rsi is not None:
                 current_rsi = rsi.iloc[-1]
                 if not (rsi_min <= current_rsi <= rsi_max):
@@ -341,9 +344,10 @@ class PullbackStrategy(Strategy):
             pullback_low = pullback_info["pullback_low"]
             buffer_mult = self._params.get("buffer_atr_multiple", 0.2)
 
-            # Calculate ATR for buffer
+            # Calculate ATR for buffer — only pass enough rows to converge
             atr_period = self._params.get("atr_period", 14)
-            atr = ta.atr(df["high"], df["low"], df["close"], length=atr_period)
+            atr_tail = df.tail(atr_period * 3 + 1)
+            atr = ta.atr(atr_tail["high"], atr_tail["low"], atr_tail["close"], length=atr_period)
             if atr is None or len(atr) == 0:
                 return None
 
@@ -355,7 +359,8 @@ class PullbackStrategy(Strategy):
             atr_period = self._params.get("atr_period", 14)
             atr_multiple = self._params.get("atr_multiple", 1.2)
 
-            atr = ta.atr(df["high"], df["low"], df["close"], length=atr_period)
+            atr_tail = df.tail(atr_period * 3 + 1)
+            atr = ta.atr(atr_tail["high"], atr_tail["low"], atr_tail["close"], length=atr_period)
             if atr is None or len(atr) == 0:
                 return None
 
