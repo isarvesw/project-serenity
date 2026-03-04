@@ -30,3 +30,19 @@ risk_ladder:
     kill_switch_cooldown_days: 10
     defensive_to_caution_dd: 0.14
     caution_to_normal_dd: 0.05
+
+# Regime modifier: scales R and heat cap based on SPY 200MA slope.
+# Applied multiplicatively after the risk ladder.
+# Requires SPY data — if absent, falls back silently to BULL scaling.
+regime_adjustment:
+  bull:
+    r_scale: 1.0
+    heat_cap_scale: 1.0
+  neutral:
+    r_scale: 0.5
+    heat_cap_scale: 0.5
+    max_new_entries: 2
+  bear:
+    r_scale: 0.25
+    heat_cap_scale: 0.25
+    max_new_entries: 1
