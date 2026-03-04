@@ -15,6 +15,7 @@ from serenity.domain.risk.engine import RiskDecision, RiskEngine
 from serenity.domain.risk.exposure import ExposureState, ExposureTracker
 from serenity.domain.risk.position_sizer import PositionSizer, SizingResult
 from serenity.domain.risk.risk_ladder import RiskLadder, RiskState
+from serenity.domain.risk.wash_sale import WashSaleTracker
 
 __all__ = [
     "ExposureState",
@@ -25,4 +26,5 @@ __all__ = [
     "RiskLadder",
     "RiskState",
     "SizingResult",
+    "WashSaleTracker",
 ]

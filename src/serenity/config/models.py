@@ -234,6 +234,7 @@ class BacktestConfig(BaseModel):
     commissions: CommissionsConfig = CommissionsConfig()
     defaults: BacktestDefaults = BacktestDefaults()
     walk_forward: WalkForwardConfig = WalkForwardConfig()
+    track_wash_sales: bool = True  # Log wash sale warnings (non-blocking)
 
 
 # --- Data Providers ---

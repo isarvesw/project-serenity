@@ -19,6 +19,7 @@ from serenity.core.time_utils import get_trading_days
 from serenity.domain import RiskEngine
 from serenity.domain import Strategy
 from serenity.domain.market.regime import detect_regime
+from serenity.domain.risk.wash_sale import WashSaleTracker
 
 logger = logging.getLogger(__name__)
 
@@ -59,11 +60,15 @@ class BacktestEngine:
         risk_engine: RiskEngine,
         fill_simulator: FillSimulator,
         initial_equity: float = 10000.0,
+        track_wash_sales: bool = True,
     ):
         self._strategies = strategies
         self._risk_engine = risk_engine
         self._simulator = fill_simulator
         self._initial_equity = initial_equity
+        self._wash_sale_tracker: WashSaleTracker | None = (
+            WashSaleTracker() if track_wash_sales else None
+        )
 
         # Index trailing configs by strategy name for fast lookup in _check_exits.
         # Only included if use_trailing_stop is True in the strategy config.
@@ -168,6 +173,14 @@ class BacktestEngine:
                 # Skip if we already have a position in this symbol
                 if signal.symbol in portfolio.open_positions:
                     continue
+
+                # Wash sale warning (non-blocking — tracking only)
+                if self._wash_sale_tracker is not None:
+                    is_wash_sale, ws_msg = self._wash_sale_tracker.check(
+                        signal.symbol, current_date
+                    )
+                    if is_wash_sale:
+                        logger.warning(ws_msg)
 
                 decision = self._risk_engine.evaluate(signal)
                 if decision.approved:
@@ -369,9 +382,11 @@ class BacktestEngine:
         portfolio.closed_trades.append(trade)
         portfolio.cash += position.shares * exit_price
 
-        # Update risk engine
+        # Update risk engine and wash sale tracker
         self._risk_engine.record_trade(trade)
         self._risk_engine.update_positions(list(portfolio.open_positions.values()))
+        if self._wash_sale_tracker is not None:
+            self._wash_sale_tracker.on_trade_closed(trade)
 
     def _calculate_position_value(
         self,

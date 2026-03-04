@@ -342,6 +342,7 @@ def main() -> int:
         risk_engine=risk_engine,
         fill_simulator=fill_simulator,
         initial_equity=initial_equity,
+        track_wash_sales=config.backtest.track_wash_sales,
     )
 
     # Create results directory before run so it exists even if the run crashes.

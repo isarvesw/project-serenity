@@ -10,3 +10,4 @@ walk_forward:
   is_window_days: 756
   oos_window_days: 252
   step_days: 126
+track_wash_sales: true  # Log warnings on wash sale events (non-blocking)
