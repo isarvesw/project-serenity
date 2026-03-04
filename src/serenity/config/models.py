@@ -257,13 +257,35 @@ class DataProvidersConfig(BaseModel):
     providers: dict = Field(default_factory=dict)
 
 
-# --- Restricted symbols ---
+# --- Restricted and ethical symbols ---
 
 
 class RestrictedSymbolsConfig(BaseModel):
     """Symbols excluded from all trading due to compliance or legal restrictions."""
 
     symbols: list[str] = Field(default_factory=list)
+
+
+class EthicalDenylistConfig(BaseModel):
+    """Symbols excluded on ethical/ESG grounds, organized by named category.
+
+    Each key is a category name (e.g. 'tobacco', 'weapons'); each value is a
+    list of ticker symbols to exclude. All categories are applied by default.
+    """
+
+    categories: dict[str, list[str]] = Field(default_factory=dict)
+
+    def all_symbols(self) -> set[str]:
+        """Flat set of all denied symbols across all categories."""
+        result: set[str] = set()
+        for symbols in self.categories.values():
+            result.update(symbols)
+        return result
+
+    def summary(self) -> str:
+        """Human-readable summary of denied categories and counts."""
+        parts = [f"{cat}({len(syms)})" for cat, syms in self.categories.items() if syms]
+        return ", ".join(parts) if parts else "none"
 
 
 # --- Top-level ---
@@ -279,3 +301,4 @@ class SerenityConfig(BaseModel):
     backtest: BacktestConfig = BacktestConfig()
     data_providers: DataProvidersConfig = DataProvidersConfig()
     restricted: RestrictedSymbolsConfig = RestrictedSymbolsConfig()
+    ethical_denylist: EthicalDenylistConfig = Field(default_factory=EthicalDenylistConfig)

@@ -1,0 +1,20 @@
+# Ethical deny list — symbols excluded on ethical/ESG grounds.
+# Each category contains explicit tickers. All categories are applied by default.
+# Add or remove categories and symbols as needed.
+# See: .worklogs/01-decisions-log.md D-038
+
+categories:
+  tobacco:
+    - MO    # Altria Group
+    - PM    # Philip Morris International
+    - BTI   # British American Tobacco
+    - VGR   # Vector Group
+
+  weapons:
+    - LMT   # Lockheed Martin
+    - RTX   # Raytheon Technologies
+    - NOC   # Northrop Grumman
+
+  private_prisons:
+    - GEO   # GEO Group
+    - CXW   # CoreCivic (formerly Corrections Corporation of America)

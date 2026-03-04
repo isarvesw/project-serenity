@@ -9,6 +9,7 @@ import yaml
 from serenity.config.models import (
     BacktestConfig,
     DataProvidersConfig,
+    EthicalDenylistConfig,
     RestrictedSymbolsConfig,
     RiskConfig,
     SerenityConfig,
@@ -55,6 +56,12 @@ def load_config(config_dir: Path | str) -> SerenityConfig:
     if restricted_path.exists():
         restricted = RestrictedSymbolsConfig(**load_yaml(restricted_path))
 
+    # Load ethical deny list (ESG/values-based exclusions)
+    ethical_denylist = EthicalDenylistConfig()
+    ethical_path = config_dir / "universes" / "ethical_denylist.yaml"
+    if ethical_path.exists():
+        ethical_denylist = EthicalDenylistConfig(**load_yaml(ethical_path))
+
     # Load discontinued symbols, grouped by source list (e.g. sp500, nasdaq100)
     discontinued: dict[str, set[str]] = {}
     discontinued_path = config_dir / "universes" / "discontinued.yaml"
@@ -64,7 +71,7 @@ def load_config(config_dir: Path | str) -> SerenityConfig:
             discontinued[source_list] = set(symbols or [])
 
     # Load all universe configs (skip special files handled above)
-    _skip = {"restricted.yaml", "discontinued.yaml"}
+    _skip = {"restricted.yaml", "discontinued.yaml", "ethical_denylist.yaml"}
     universes: dict[str, UniverseConfig] = {}
     universes_dir = config_dir / "universes"
     if universes_dir.exists():
@@ -88,4 +95,5 @@ def load_config(config_dir: Path | str) -> SerenityConfig:
         backtest=backtest,
         data_providers=data_providers,
         restricted=restricted,
+        ethical_denylist=ethical_denylist,
     )

@@ -147,9 +147,15 @@ def merge_universe_configs(base: dict, override: dict) -> dict:
 class UniverseBuilder:
     """Builds filtered universes from config definitions."""
 
-    def __init__(self, data_service: DataService, restricted_symbols: list[str] | None = None):
+    def __init__(
+        self,
+        data_service: DataService,
+        restricted_symbols: list[str] | None = None,
+        ethical_symbols: list[str] | None = None,
+    ):
         self._data_service = data_service
         self._restricted = set(restricted_symbols or [])
+        self._ethical = set(ethical_symbols or [])
 
     def build(self, config: UniverseConfig, symbols: list[str] | None = None) -> list[str]:
         """Build a filtered universe from config. Returns list of symbols.
@@ -168,6 +174,14 @@ class UniverseBuilder:
         if self._restricted:
             symbols = [s for s in symbols if s not in self._restricted]
             logger.info(f"After restricted list: {len(symbols)} symbols")
+
+        # Apply ethical deny list (ESG/values-based exclusions)
+        if self._ethical:
+            before = len(symbols)
+            symbols = [s for s in symbols if s not in self._ethical]
+            removed = before - len(symbols)
+            if removed > 0:
+                logger.info(f"After ethical denylist: {len(symbols)} symbols (-{removed} excluded)")
 
         # Apply universe denylist (quality/strategic exclusions)
         if config.denylist:

@@ -221,10 +221,19 @@ def main() -> int:
 
     # Resolve symbol list — universe-driven or explicit
     restricted = set(config.restricted.symbols)
+    ethical = config.ethical_denylist.all_symbols()
+    excluded = restricted | ethical
+    if ethical:
+        logger.info(f"Ethical denylist active: {config.ethical_denylist.summary()}")
+
     if args.universe:
         logger.info(f"Resolving symbols from universe '{args.universe}'...")
         universe_cfg = load_universe_config(args.universe, args.config_dir)
-        builder = UniverseBuilder(data_service, restricted_symbols=list(restricted))
+        builder = UniverseBuilder(
+            data_service,
+            restricted_symbols=list(restricted),
+            ethical_symbols=list(ethical),
+        )
         args.symbols = builder.build_from_available(universe_cfg)
         if not args.symbols:
             logger.error(
@@ -234,12 +243,12 @@ def main() -> int:
             return 1
         logger.info(f"Universe resolved: {len(args.symbols)} symbols")
     elif args.symbols:
-        # Explicit list — still enforce restrictions
-        if restricted:
-            removed = [s for s in args.symbols if s in restricted]
+        # Explicit list — enforce both restriction lists
+        if excluded:
+            removed = [s for s in args.symbols if s in excluded]
             if removed:
-                logger.warning(f"Excluded restricted symbols: {removed}")
-            args.symbols = [s for s in args.symbols if s not in restricted]
+                logger.warning(f"Excluded restricted/ethical symbols: {removed}")
+            args.symbols = [s for s in args.symbols if s not in excluded]
     else:
         logger.error("Specify --symbols or --universe. Example: --universe liquid_sp500")
         return 1
