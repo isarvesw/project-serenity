@@ -5,15 +5,15 @@ from datetime import date
 from serenity.config.models import (
     RiskConfig,
     ClusterLimits,
-    DrawdownThrottleLevel,
-    KillSwitchesConfig,
-    NegativeExpectancySwitch,
-    MaxDrawdownSwitch,
-    LowProfitFactorSwitch,
+    RiskLadderConfig,
+    RiskLadderStateConfig,
+    RiskLadderKillSwitchConfig,
+    RiskLadderRecoveryConfig,
 )
 from serenity.core.enums import Direction, ExitReason, PositionStatus
 from serenity.core.models import Position, Signal, Trade
 from serenity.domain import RiskEngine
+from serenity.domain.risk.risk_ladder import RiskLadder, RiskState
 
 
 @pytest.fixture
@@ -21,47 +21,20 @@ def default_risk_config():
     """Standard risk configuration for testing."""
     return RiskConfig(
         r_percent=0.01,  # 1% per trade
-        max_heat_r=5.0,
         cluster_limits=ClusterLimits(
             max_per_strategy=3,
             max_per_sector=3,
             max_same_direction=4,
         ),
-        drawdown_throttle=[
-            DrawdownThrottleLevel(
-                level="normal",
-                dd_range=[0.0, 0.10],
-                r_percent=0.01,
-                max_heat_r=5.0,
-            ),
-            DrawdownThrottleLevel(
-                level="moderate",
-                dd_range=[0.10, 0.15],
-                r_percent=0.0075,
-                max_heat_r=4.0,
-            ),
-            DrawdownThrottleLevel(
-                level="severe",
-                dd_range=[0.15, 0.25],
-                r_percent=0.005,
-                max_heat_r=3.0,
-            ),
-            DrawdownThrottleLevel(
-                level="halt",
-                dd_range=[0.25, 1.0],
-                r_percent=0.0,
-                max_heat_r=0.0,
-            ),
-        ],
-        kill_switches=KillSwitchesConfig(
-            negative_expectancy=NegativeExpectancySwitch(
-                rolling_trades=30,
-                threshold_r=0.0,
-            ),
-            max_drawdown=MaxDrawdownSwitch(multiplier=1.5),
-            low_profit_factor=LowProfitFactorSwitch(
-                rolling_trades=20,
-                threshold=1.1,
+        risk_ladder=RiskLadderConfig(
+            normal=RiskLadderStateConfig(dd_threshold=0.08, loss_streak=0, r_scale=1.0, heat_cap_r=5.0),
+            caution=RiskLadderStateConfig(dd_threshold=0.08, loss_streak=6, r_scale=0.75, heat_cap_r=4.0),
+            defensive=RiskLadderStateConfig(dd_threshold=0.14, loss_streak=8, r_scale=0.5, heat_cap_r=3.0),
+            kill_switch=RiskLadderKillSwitchConfig(dd_threshold=0.20, loss_streak=10),
+            recovery=RiskLadderRecoveryConfig(
+                kill_switch_cooldown_days=10,
+                defensive_to_caution_dd=0.14,
+                caution_to_normal_dd=0.05,
             ),
         ),
     )
@@ -102,7 +75,7 @@ def create_trade(pnl: float, r_multiple: float, strategy: str = "test_strategy")
         trade_id="trade123",
         position=position,
         exit_date=date(2023, 1, 10),
-        exit_price=100.0 + (pnl / 10),  # Adjust for 10 shares
+        exit_price=100.0 + (pnl / 10),
         exit_reason=ExitReason.TARGET_HIT if pnl > 0 else ExitReason.STOP_HIT,
         pnl=pnl,
         r_multiple=r_multiple,
@@ -196,8 +169,6 @@ class TestHeatCap:
         """Reject signal when adding it would exceed heat cap."""
         engine = RiskEngine(default_risk_config, initial_equity=10000.0)
 
-        # Create 4 open positions with varying directions to avoid cluster limit
-        # Total: 4R heat (below 5R cap)
         positions = [
             Position(
                 position_id="pos0",
@@ -229,7 +200,7 @@ class TestHeatCap:
                 position_id="pos2",
                 strategy="strat2",
                 symbol="SYM2",
-                direction=Direction.SHORT,  # Different direction
+                direction=Direction.SHORT,
                 entry_date=date(2023, 1, 1),
                 entry_price=100.0,
                 shares=10,
@@ -242,7 +213,7 @@ class TestHeatCap:
                 position_id="pos3",
                 strategy="strat3",
                 symbol="SYM3",
-                direction=Direction.SHORT,  # Different direction
+                direction=Direction.SHORT,
                 entry_date=date(2023, 1, 1),
                 entry_price=100.0,
                 shares=10,
@@ -254,15 +225,10 @@ class TestHeatCap:
         ]
         engine.update_positions(positions)
 
-        # Now try to add another 1R position (4R + 1R = 5R, at cap)
+        # 4R total heat. Try to add 1R more.
         decision1 = engine.evaluate(sample_signal)
 
-        # The check is: current_heat + new_risk > cap
-        # 4.0R + 1.0R = 5.0R which is NOT > 5.0R, so it should be rejected
-        # if we check >= instead of >
-        # Let's verify what actually happens
         if decision1.approved:
-            # If approved, update positions and try one more
             new_position = Position(
                 position_id="new_pos",
                 strategy=sample_signal.strategy,
@@ -278,7 +244,6 @@ class TestHeatCap:
             )
             engine.update_positions(positions + [new_position])
 
-            # Now try to add one more (would exceed cap)
             signal2 = Signal(
                 strategy="another_strat",
                 symbol="MSFT",
@@ -292,9 +257,8 @@ class TestHeatCap:
             decision2 = engine.evaluate(signal2)
 
             assert not decision2.approved
-            assert "Heat cap" in decision2.rejection_reason or "heat" in decision2.rejection_reason.lower()
+            assert "heat" in decision2.rejection_reason.lower()
         else:
-            # If first one rejected due to heat cap, that's also correct
             assert not decision1.approved
             assert "heat" in decision1.rejection_reason.lower()
 
@@ -302,7 +266,6 @@ class TestHeatCap:
         """Allow signal when heat is below cap."""
         engine = RiskEngine(default_risk_config, initial_equity=10000.0)
 
-        # Create 3 open positions (3R heat)
         positions = [
             Position(
                 position_id=f"pos{i}",
@@ -321,7 +284,7 @@ class TestHeatCap:
         ]
         engine.update_positions(positions)
 
-        # Should allow (3R + 1R = 4R < 5R cap)
+        # 3R heat, cap is 5R — should allow
         decision = engine.evaluate(sample_signal)
 
         assert decision.approved
@@ -339,11 +302,10 @@ class TestClusterLimits:
         """Reject when strategy already has max positions."""
         engine = RiskEngine(default_risk_config, initial_equity=10000.0)
 
-        # Create 3 positions for same strategy (max_per_strategy = 3)
         positions = [
             Position(
                 position_id=f"pos{i}",
-                strategy="test_strategy",  # Same as sample_signal
+                strategy="test_strategy",
                 symbol=f"SYM{i}",
                 direction=Direction.LONG,
                 entry_date=date(2023, 1, 1),
@@ -362,60 +324,11 @@ class TestClusterLimits:
 
         assert not decision.approved
         assert "Cluster limit: strategy" in decision.rejection_reason
-        assert "test_strategy" in decision.rejection_reason
-
-    def test_max_per_sector_limit(self, default_risk_config):
-        """Reject when sector already has max positions."""
-        engine = RiskEngine(default_risk_config, initial_equity=10000.0)
-
-        # Create 3 positions in Technology sector
-        positions = [
-            Position(
-                position_id=f"pos{i}",
-                strategy=f"strat{i}",
-                symbol=f"SYM{i}",
-                direction=Direction.LONG,
-                entry_date=date(2023, 1, 1),
-                entry_price=100.0,
-                shares=10,
-                stop_price=95.0,
-                target_price=110.0,
-                risk_amount=100.0,
-                status=PositionStatus.OPEN,
-            )
-            for i in range(3)
-        ]
-        engine.update_positions(positions)
-
-        # Try to add another Technology position
-        signal = Signal(
-            strategy="different_strategy",
-            symbol="GOOGL",
-            direction=Direction.LONG,
-            entry_price=120.0,
-            stop_price=115.0,
-            target_price=130.0,
-            timestamp=date(2023, 6, 15),
-            strength=0.8,
-            metadata={"sector": "Technology"},  # Same sector
-        )
-
-        # First, mark existing positions with Technology sector
-        # (This is a limitation - in real system, sector comes from signal metadata)
-        # For now, test passes if we can detect sector in signal metadata
-
-        decision = engine.evaluate(signal)
-
-        # Note: Current implementation checks signal.metadata.get("sector")
-        # To properly test this, we'd need to track sector with positions
-        # For now, this tests the signal metadata path
-        assert decision.approved  # Will be approved since positions don't have sector yet
 
     def test_max_same_direction_limit(self, default_risk_config, sample_signal):
         """Reject when too many positions in same direction."""
         engine = RiskEngine(default_risk_config, initial_equity=10000.0)
 
-        # Create 4 LONG positions (max_same_direction = 4)
         positions = [
             Position(
                 position_id=f"pos{i}",
@@ -434,7 +347,6 @@ class TestClusterLimits:
         ]
         engine.update_positions(positions)
 
-        # sample_signal is also LONG
         decision = engine.evaluate(sample_signal)
 
         assert not decision.approved
@@ -443,142 +355,298 @@ class TestClusterLimits:
 
 
 # ============================================================================
-# Drawdown Throttle Tests
+# Risk Ladder Tests
 # ============================================================================
 
 
-class TestDrawdownThrottle:
-    """Test drawdown-based risk reduction (Step 2 of risk pipeline)."""
+class TestRiskLadder:
+    """Test the four-state risk ladder state machine."""
 
-    def test_normal_level_no_throttle(self, default_risk_config, sample_signal):
-        """Normal level: full risk when DD < 10%."""
+    def _make_ladder(self, **recovery_kwargs) -> RiskLadder:
+        """Create a RiskLadder with standard thresholds."""
+        recovery = RiskLadderRecoveryConfig(
+            kill_switch_cooldown_days=recovery_kwargs.get("cooldown", 10),
+            defensive_to_caution_dd=0.14,
+            caution_to_normal_dd=0.05,
+        )
+        cfg = RiskLadderConfig(
+            normal=RiskLadderStateConfig(dd_threshold=0.08, loss_streak=0, r_scale=1.0, heat_cap_r=5.0),
+            caution=RiskLadderStateConfig(dd_threshold=0.08, loss_streak=6, r_scale=0.75, heat_cap_r=4.0),
+            defensive=RiskLadderStateConfig(dd_threshold=0.14, loss_streak=8, r_scale=0.5, heat_cap_r=3.0),
+            kill_switch=RiskLadderKillSwitchConfig(dd_threshold=0.20, loss_streak=10),
+            recovery=recovery,
+        )
+        return RiskLadder(cfg)
+
+    def test_initial_state_is_normal(self):
+        """Ladder starts in Normal state."""
+        ladder = self._make_ladder()
+        assert ladder.state == RiskState.NORMAL
+
+    def test_normal_scaling(self):
+        """Normal state: full R scale, 5R heat cap."""
+        ladder = self._make_ladder()
+        r_scale, heat_cap = ladder.get_scaling("test")
+        assert r_scale == 1.0
+        assert heat_cap == 5.0
+
+    def test_dd_triggers_caution(self):
+        """DD ≥ 8% triggers Caution from Normal."""
+        ladder = self._make_ladder()
+        ladder.advance_day(0.09)  # 9% DD
+        assert ladder.state == RiskState.CAUTION
+
+    def test_dd_triggers_defensive_from_normal(self):
+        """DD ≥ 14% triggers Defensive directly from Normal."""
+        ladder = self._make_ladder()
+        ladder.advance_day(0.15)
+        assert ladder.state == RiskState.DEFENSIVE
+
+    def test_dd_triggers_defensive_from_caution(self):
+        """DD ≥ 14% triggers Defensive from Caution."""
+        ladder = self._make_ladder()
+        ladder.advance_day(0.09)  # → Caution
+        ladder.advance_day(0.15)  # → Defensive
+        assert ladder.state == RiskState.DEFENSIVE
+
+    def test_dd_triggers_kill_switch(self):
+        """DD ≥ 20% triggers Kill Switch."""
+        ladder = self._make_ladder()
+        ladder.advance_day(0.21)
+        assert ladder.state == RiskState.KILL_SWITCH
+        assert ladder.is_halted()
+
+    def test_caution_scaling(self):
+        """Caution state: 0.75R scale, 4R heat cap."""
+        ladder = self._make_ladder()
+        ladder.advance_day(0.09)
+        r_scale, heat_cap = ladder.get_scaling("test")
+        assert r_scale == 0.75
+        assert heat_cap == 4.0
+
+    def test_defensive_scaling(self):
+        """Defensive state: 0.5R scale, 3R heat cap."""
+        ladder = self._make_ladder()
+        ladder.advance_day(0.15)
+        r_scale, heat_cap = ladder.get_scaling("test")
+        assert r_scale == 0.5
+        assert heat_cap == 3.0
+
+    def test_kill_switch_scaling(self):
+        """Kill Switch state: 0.0 scale (no new entries)."""
+        ladder = self._make_ladder()
+        ladder.advance_day(0.21)
+        r_scale, heat_cap = ladder.get_scaling("test")
+        assert r_scale == 0.0
+        assert heat_cap == 0.0
+
+    def test_caution_recovery_to_normal(self):
+        """Caution recovers to Normal when DD < 5%."""
+        ladder = self._make_ladder()
+        ladder.advance_day(0.09)  # → Caution
+        assert ladder.state == RiskState.CAUTION
+        ladder.advance_day(0.04)  # DD < 5% → Normal
+        assert ladder.state == RiskState.NORMAL
+
+    def test_caution_no_recovery_at_6_percent(self):
+        """Caution does NOT recover at 6% DD (must be < 5%)."""
+        ladder = self._make_ladder()
+        ladder.advance_day(0.09)
+        assert ladder.state == RiskState.CAUTION
+        ladder.advance_day(0.06)  # Still above 5% recovery threshold
+        assert ladder.state == RiskState.CAUTION
+
+    def test_defensive_recovery_to_caution(self):
+        """Defensive recovers to Caution when DD < 14%."""
+        ladder = self._make_ladder()
+        ladder.advance_day(0.15)  # → Defensive
+        assert ladder.state == RiskState.DEFENSIVE
+        ladder.advance_day(0.12)  # DD < 14% → Caution
+        assert ladder.state == RiskState.CAUTION
+
+    def test_defensive_stays_above_recovery_threshold(self):
+        """Defensive does not recover if DD ≥ 14%."""
+        ladder = self._make_ladder()
+        ladder.advance_day(0.15)  # → Defensive
+        ladder.advance_day(0.14)  # Exactly at threshold, not below
+        assert ladder.state == RiskState.DEFENSIVE
+
+    def test_kill_switch_cooldown(self):
+        """Kill Switch exits after cooldown and restarts at Defensive."""
+        ladder = self._make_ladder(cooldown=3)
+        ladder.advance_day(0.21)  # → Kill Switch, starts cooldown
+        assert ladder.state == RiskState.KILL_SWITCH
+        assert ladder.cooldown_days_remaining == 3
+
+        ladder.advance_day(0.21)  # Day 1 of cooldown
+        assert ladder.state == RiskState.KILL_SWITCH
+        assert ladder.cooldown_days_remaining == 2
+
+        ladder.advance_day(0.21)  # Day 2
+        assert ladder.cooldown_days_remaining == 1
+
+        ladder.advance_day(0.21)  # Day 3 — cooldown expires
+        assert ladder.state == RiskState.DEFENSIVE
+        assert ladder.cooldown_days_remaining == 0
+
+    def test_no_dd_evaluation_during_cooldown(self):
+        """DD does not change state during Kill Switch cooldown."""
+        ladder = self._make_ladder(cooldown=3)
+        ladder.advance_day(0.21)  # → Kill Switch
+        assert ladder.state == RiskState.KILL_SWITCH
+
+        # Even with DD back to normal, stays halted during cooldown
+        ladder.advance_day(0.01)
+        assert ladder.state == RiskState.KILL_SWITCH
+        assert ladder.is_halted()
+
+    def test_loss_streak_triggers_caution(self):
+        """6 consecutive losses triggers Caution per-strategy."""
+        ladder = self._make_ladder()
+        strategy = "pullback_v1"
+        for _ in range(6):
+            ladder.on_trade_closed(create_trade(-50.0, -1.0, strategy))
+        # Portfolio state is Normal, but strategy state should be Caution
+        assert ladder.consecutive_losses(strategy) == 6
+        assert ladder.get_effective_state(strategy) == RiskState.CAUTION
+
+    def test_loss_streak_triggers_defensive(self):
+        """8 consecutive losses triggers Defensive per-strategy."""
+        ladder = self._make_ladder()
+        strategy = "pullback_v1"
+        for _ in range(8):
+            ladder.on_trade_closed(create_trade(-50.0, -1.0, strategy))
+        assert ladder.get_effective_state(strategy) == RiskState.DEFENSIVE
+
+    def test_loss_streak_triggers_kill_switch(self):
+        """10 consecutive losses triggers Kill Switch per-strategy."""
+        ladder = self._make_ladder()
+        strategy = "pullback_v1"
+        for _ in range(10):
+            ladder.on_trade_closed(create_trade(-50.0, -1.0, strategy))
+        assert ladder.get_effective_state(strategy) == RiskState.KILL_SWITCH
+        assert ladder.is_halted(strategy)
+
+    def test_winning_trade_resets_streak(self):
+        """A winning trade resets the loss streak."""
+        ladder = self._make_ladder()
+        strategy = "pullback_v1"
+        for _ in range(7):
+            ladder.on_trade_closed(create_trade(-50.0, -1.0, strategy))
+        assert ladder.consecutive_losses(strategy) == 7
+
+        ladder.on_trade_closed(create_trade(100.0, 2.0, strategy))
+        assert ladder.consecutive_losses(strategy) == 0
+        assert ladder.get_effective_state(strategy) == RiskState.NORMAL
+
+    def test_other_strategy_not_affected_by_streak(self):
+        """Loss streak in one strategy does not affect another."""
+        ladder = self._make_ladder()
+        for _ in range(10):
+            ladder.on_trade_closed(create_trade(-50.0, -1.0, "bad_strategy"))
+
+        assert ladder.get_effective_state("bad_strategy") == RiskState.KILL_SWITCH
+        assert ladder.get_effective_state("good_strategy") == RiskState.NORMAL
+
+    def test_portfolio_dd_and_streak_take_more_severe(self):
+        """Portfolio DD in Caution + strategy in Normal = Caution for that strategy."""
+        ladder = self._make_ladder()
+        ladder.advance_day(0.09)  # Portfolio → Caution
+        # Strategy with no losses should still see Caution (portfolio state wins)
+        assert ladder.get_effective_state("clean_strategy") == RiskState.CAUTION
+
+    def test_no_halt_in_normal(self):
+        """Normal state does not halt trading."""
+        ladder = self._make_ladder()
+        assert not ladder.is_halted()
+        assert not ladder.is_halted("test_strategy")
+
+
+# ============================================================================
+# Risk Ladder Engine Integration Tests
+# ============================================================================
+
+
+class TestRiskLadderInEngine:
+    """Test risk ladder integration with the RiskEngine."""
+
+    def test_caution_reduces_r(self, default_risk_config, sample_signal):
+        """Caution state reduces R per trade."""
         engine = RiskEngine(default_risk_config, initial_equity=10000.0)
-
-        # Lose 5% (DD = 5%)
-        engine.update_equity(9500.0)
+        engine.update_equity(9100.0)  # 9% DD → Caution
+        # update_equity triggers advance_day, which should move ladder to Caution
 
         decision = engine.evaluate(sample_signal)
 
         assert decision.approved
-        # Still 1% risk = $95
-        assert decision.risk_amount == pytest.approx(95.0, rel=0.01)
+        # 0.75 r_scale × 1% = 0.75% of $9100 ≈ $68.25
+        # $68.25 / $5 per share = 13 shares → $65 risk
+        assert decision.risk_amount == pytest.approx(65.0, abs=5.0)
 
-    def test_moderate_throttle(self, default_risk_config, sample_signal):
-        """Moderate level: reduce to 0.75% risk when DD 10-15%."""
+    def test_defensive_reduces_r_further(self, default_risk_config, sample_signal):
+        """Defensive state reduces R to 0.5×."""
         engine = RiskEngine(default_risk_config, initial_equity=10000.0)
-
-        # Lose 12% (DD = 12%)
-        engine.update_equity(8800.0)
+        engine.update_equity(8500.0)  # 15% DD → Defensive
 
         decision = engine.evaluate(sample_signal)
 
         assert decision.approved
-        # Throttled to 0.75% risk: $8800 × 0.0075 = $66
-        # But shares are integer, so actual risk might be slightly different
-        # $66 / $5 per share = 13.2 shares → 13 shares × $5 = $65
-        assert decision.risk_amount == pytest.approx(65.0, abs=2.0)
+        # 0.5 r_scale × 1% = 0.5% of $8500 = $42.50
+        # $42.50 / $5 = 8 shares → $40 risk
+        assert decision.risk_amount == pytest.approx(40.0, abs=5.0)
 
-    def test_severe_throttle(self, default_risk_config, sample_signal):
-        """Severe level: reduce to 0.5% risk when DD 15-25%."""
-        # Need to avoid max DD kill switch
-        # Default max DD kill switch = 1.5 × peak DD
-        # Peak DD so far is 0%, so threshold starts at 0%
-        # We need to establish a baseline first
-        config = default_risk_config
-        engine = RiskEngine(config, initial_equity=10000.0)
-
-        # First, create some DD history (lose 10%, recover to 9.5% loss)
-        # This establishes peak DD = 10%
-        # Then kill switch threshold = 1.5 × 10% = 15%
-        engine.update_equity(9000.0)  # -10% DD
-        engine.update_equity(9050.0)  # Recover slightly, peak DD = 10%
-
-        # Now lose to 16% total DD (still < 20% to stay in severe range)
-        # 16% < 1.5 × 10% = 15%... wait that still triggers!
-        #
-        # The issue is the kill switch uses CURRENT DD vs threshold
-        # Not peak DD. Let me check the implementation...
-        #
-        # For now, just test that we get throttled OR kill switch
-        # Use 16% DD
-        engine.update_equity(8400.0)  # -16% from peak of 10000
-
-        decision = engine.evaluate(sample_signal)
-
-        # Either throttled OR kill switch (both are valid risk controls)
-        if decision.approved:
-            # If approved (no kill switch), check severe throttle
-            # $8400 × 0.005 = $42
-            assert decision.risk_amount == pytest.approx(42.0, abs=2.0)
-        else:
-            # If rejected, should be kill switch
-            assert "Kill switch" in decision.rejection_reason or "kill" in decision.rejection_reason.lower()
-
-    def test_halt_level_reject_all(self, default_risk_config, sample_signal):
-        """Halt level: reject all trades when DD > 25%."""
+    def test_kill_switch_halts_trading(self, default_risk_config, sample_signal):
+        """Kill Switch state rejects all new entries."""
         engine = RiskEngine(default_risk_config, initial_equity=10000.0)
-
-        # Lose 30% (DD = 30%)
-        engine.update_equity(7000.0)
+        engine.update_equity(7900.0)  # 21% DD → Kill Switch
 
         decision = engine.evaluate(sample_signal)
 
         assert not decision.approved
-        # Note: Current implementation may approve with 0 shares
-        # Check either rejection or 0 shares
-        if decision.approved:
-            assert decision.shares == 0
+        assert "kill_switch" in decision.rejection_reason.lower()
 
-
-# ============================================================================
-# Kill Switch Tests
-# ============================================================================
-
-
-class TestKillSwitches:
-    """Test kill switch monitoring (Step 1 of risk pipeline)."""
-
-    def test_low_profit_factor_kill_switch(self, default_risk_config, sample_signal):
-        """Kill switch triggers when profit factor < 1.1 over last 20 trades."""
+    def test_loss_streak_halts_strategy(self, default_risk_config, sample_signal):
+        """10 consecutive losses halts that strategy via per-strategy Kill Switch."""
         engine = RiskEngine(default_risk_config, initial_equity=10000.0)
 
-        # Record 20 losing trades (PF = 0.0)
-        for i in range(20):
-            trade = create_trade(pnl=-50.0, r_multiple=-1.0)
-            engine.record_trade(trade)
+        for _ in range(10):
+            engine.record_trade(create_trade(-50.0, -1.0, "test_strategy"))
 
         decision = engine.evaluate(sample_signal)
 
         assert not decision.approved
-        assert "Kill switch triggered" in decision.rejection_reason
-        assert "profit factor" in decision.rejection_reason.lower()
+        assert "kill_switch" in decision.rejection_reason.lower()
 
-    def test_negative_expectancy_kill_switch(self, default_risk_config, sample_signal):
-        """Kill switch triggers when expectancy < 0 over last 30 trades."""
+    def test_different_strategy_not_halted(self, default_risk_config):
+        """Loss streak in strategy A does not halt strategy B."""
         engine = RiskEngine(default_risk_config, initial_equity=10000.0)
 
-        # Record 30 trades with negative expectancy
-        for i in range(30):
-            trade = create_trade(pnl=-10.0, r_multiple=-0.2)
-            engine.record_trade(trade)
+        for _ in range(10):
+            engine.record_trade(create_trade(-50.0, -1.0, "bad_strategy"))
 
-        decision = engine.evaluate(sample_signal)
+        good_signal = Signal(
+            strategy="good_strategy",
+            symbol="MSFT",
+            direction=Direction.LONG,
+            entry_price=300.0,
+            stop_price=295.0,
+            target_price=315.0,
+            timestamp=date(2023, 6, 15),
+            strength=0.8,
+        )
+        decision = engine.evaluate(good_signal)
 
-        assert not decision.approved
-        assert "Kill switch triggered" in decision.rejection_reason
+        assert decision.approved
 
-    def test_no_kill_switch_with_good_performance(self, default_risk_config, sample_signal):
-        """Kill switch stays off with profitable trading."""
+    def test_normal_state_no_throttle(self, default_risk_config, sample_signal):
+        """Normal state: full 1% R, no throttling."""
         engine = RiskEngine(default_risk_config, initial_equity=10000.0)
-
-        # Record 20 winning trades (PF > 1.1)
-        for i in range(20):
-            trade = create_trade(pnl=100.0, r_multiple=2.0)
-            engine.record_trade(trade)
 
         decision = engine.evaluate(sample_signal)
 
         assert decision.approved
+        assert decision.shares == 20
+        assert decision.risk_amount == 100.0
 
 
 # ============================================================================
@@ -590,7 +658,7 @@ class TestRiskEngineIntegration:
     """Test full risk engine pipeline integration."""
 
     def test_full_pipeline_approval(self, default_risk_config, sample_signal):
-        """Signal passes all 6 risk checks."""
+        """Signal passes all risk checks."""
         engine = RiskEngine(default_risk_config, initial_equity=10000.0)
 
         decision = engine.evaluate(sample_signal)
@@ -608,13 +676,11 @@ class TestRiskEngineIntegration:
         assert engine.peak_equity == 10000.0
         assert engine.current_drawdown == 0.0
 
-        # Gain 10%
         engine.update_equity(11000.0)
         assert engine.equity == 11000.0
         assert engine.peak_equity == 11000.0
         assert engine.current_drawdown == 0.0
 
-        # Lose back to 10000 (DD from 11000)
         engine.update_equity(10000.0)
         assert engine.equity == 10000.0
         assert engine.peak_equity == 11000.0

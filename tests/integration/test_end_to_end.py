@@ -15,7 +15,6 @@ from serenity.config.models import (
     SlippageConfig,
     CommissionsConfig,
     ClusterLimits,
-    KillSwitchesConfig,
     StrategyConfig,
     StopRulesConfig,
     ExitRulesConfig,
@@ -115,14 +114,11 @@ def basic_config():
     return {
         "risk": RiskConfig(
             r_percent=0.01,
-            max_heat_r=5.0,
             cluster_limits=ClusterLimits(
                 max_per_strategy=10,
                 max_per_sector=10,
                 max_same_direction=10,
             ),
-            drawdown_throttle=[],
-            kill_switches=KillSwitchesConfig(),
         ),
         "slippage": SlippageConfig(model="fixed", fixed_per_share=0.02),
         "commissions": CommissionsConfig(model="zero"),
@@ -360,18 +356,14 @@ class TestConfigurationIntegration:
         # Test that valid config objects can be created
         risk_config = RiskConfig(
             r_percent=0.01,
-            max_heat_r=5.0,
             cluster_limits=ClusterLimits(
                 max_per_strategy=5,
                 max_per_sector=5,
                 max_same_direction=10,
             ),
-            drawdown_throttle=[],
-            kill_switches=KillSwitchesConfig(),
         )
 
         assert risk_config.r_percent == 0.01
-        assert risk_config.max_heat_r == 5.0
 
     @pytest.mark.skip(reason="Config validation not yet implemented")
     def test_invalid_config_raises_error(self):

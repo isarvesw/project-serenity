@@ -14,7 +14,6 @@ from serenity.config.models import (
     BacktestConfig,
     ClusterLimits,
     CommissionsConfig,
-    KillSwitchesConfig,
     RiskConfig,
     SlippageConfig,
     WalkForwardConfig,
@@ -74,14 +73,11 @@ def basic_backtest_config():
 def basic_risk_config():
     return RiskConfig(
         r_percent=0.01,
-        max_heat_r=10.0,
         cluster_limits=ClusterLimits(
             max_per_strategy=10,
             max_per_sector=10,
             max_same_direction=10,
         ),
-        drawdown_throttle=[],
-        kill_switches=KillSwitchesConfig(),
     )
 
 

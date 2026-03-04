@@ -49,46 +49,72 @@ class ClusterLimits(BaseModel):
     max_same_direction: int = 4
 
 
-class DrawdownThrottleLevel(BaseModel):
-    level: str
-    dd_range: list[float]
-    r_percent: float
-    max_heat_r: float
-
-
 class VolatilityAdjustment(BaseModel):
     enabled: bool = True
     vix_percentile_threshold: int = 80
     heat_reduction_r: float = 1.0
 
 
-class NegativeExpectancySwitch(BaseModel):
-    rolling_trades: int = 30
-    threshold_r: float = 0.0
+class RiskLadderStateConfig(BaseModel):
+    """Config for a single risk ladder state (Normal, Caution, or Defensive)."""
+
+    dd_threshold: float  # Portfolio DD % that triggers entry into this state
+    loss_streak: int = 0  # Per-strategy consecutive losses that trigger this state
+    r_scale: float = 1.0  # Multiplier on base r_percent
+    heat_cap_r: float = 5.0  # Absolute max portfolio heat in R units
 
 
-class MaxDrawdownSwitch(BaseModel):
-    multiplier: float = 1.5
+class RiskLadderKillSwitchConfig(BaseModel):
+    """Config for the Kill Switch state (halt all new entries)."""
+
+    dd_threshold: float = 0.20  # Portfolio DD % that triggers Kill Switch
+    loss_streak: int = 10  # Per-strategy consecutive losses that trigger Kill Switch
 
 
-class LowProfitFactorSwitch(BaseModel):
-    rolling_trades: int = 20
-    threshold: float = 1.1
+class RiskLadderRecoveryConfig(BaseModel):
+    """Recovery thresholds for climbing back up the ladder."""
+
+    kill_switch_cooldown_days: int = 10  # Trading days before exiting Kill Switch
+    defensive_to_caution_dd: float = 0.14  # DD must fall below this to leave Defensive
+    caution_to_normal_dd: float = 0.05  # DD must fall below this to leave Caution
 
 
-class KillSwitchesConfig(BaseModel):
-    negative_expectancy: NegativeExpectancySwitch = NegativeExpectancySwitch()
-    max_drawdown: MaxDrawdownSwitch = MaxDrawdownSwitch()
-    low_profit_factor: LowProfitFactorSwitch = LowProfitFactorSwitch()
+class RiskLadderConfig(BaseModel):
+    """Four-state risk ladder replacing binary kill switch + drawdown throttle.
+
+    States (ordered by severity): Normal → Caution → Defensive → Kill Switch.
+    Triggers are OR conditions: either DD threshold OR loss streak.
+    Recovery is slower than descent (hysteresis).
+    """
+
+    normal: RiskLadderStateConfig = Field(
+        default_factory=lambda: RiskLadderStateConfig(
+            dd_threshold=0.08, loss_streak=0, r_scale=1.0, heat_cap_r=5.0
+        )
+    )
+    caution: RiskLadderStateConfig = Field(
+        default_factory=lambda: RiskLadderStateConfig(
+            dd_threshold=0.08, loss_streak=6, r_scale=0.75, heat_cap_r=4.0
+        )
+    )
+    defensive: RiskLadderStateConfig = Field(
+        default_factory=lambda: RiskLadderStateConfig(
+            dd_threshold=0.14, loss_streak=8, r_scale=0.5, heat_cap_r=3.0
+        )
+    )
+    kill_switch: RiskLadderKillSwitchConfig = Field(
+        default_factory=RiskLadderKillSwitchConfig
+    )
+    recovery: RiskLadderRecoveryConfig = Field(
+        default_factory=RiskLadderRecoveryConfig
+    )
 
 
 class RiskConfig(BaseModel):
     r_percent: float = 0.01
-    max_heat_r: float = 5.0
     cluster_limits: ClusterLimits = ClusterLimits()
-    drawdown_throttle: list[DrawdownThrottleLevel] = Field(default_factory=list)
     volatility_adjustment: VolatilityAdjustment = VolatilityAdjustment()
-    kill_switches: KillSwitchesConfig = KillSwitchesConfig()
+    risk_ladder: RiskLadderConfig = Field(default_factory=RiskLadderConfig)
 
 
 # --- Strategy ---

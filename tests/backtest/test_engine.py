@@ -12,7 +12,6 @@ from serenity.config.models import (
     SlippageConfig,
     CommissionsConfig,
     ClusterLimits,
-    KillSwitchesConfig,
 )
 from serenity.core.enums import Direction, ExitReason, PositionStatus
 from serenity.core.models import Signal
@@ -46,14 +45,11 @@ def basic_risk_config():
     """Minimal risk configuration for testing."""
     return RiskConfig(
         r_percent=0.01,
-        max_heat_r=10.0,  # High to not interfere with tests
         cluster_limits=ClusterLimits(
             max_per_strategy=10,
             max_per_sector=10,
             max_same_direction=10,
         ),
-        drawdown_throttle=[],
-        kill_switches=KillSwitchesConfig(),
     )
 
 

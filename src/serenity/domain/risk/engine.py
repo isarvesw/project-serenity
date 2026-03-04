@@ -24,8 +24,8 @@ import numpy as np
 from serenity.config.models import RiskConfig
 from serenity.core.models import Position, Signal, Trade
 from serenity.domain.risk.exposure import ExposureTracker
-from serenity.domain.risk.kill_switch import KillSwitchMonitor
 from serenity.domain.risk.position_sizer import PositionSizer, SizingResult
+from serenity.domain.risk.risk_ladder import RiskLadder
 
 logger = logging.getLogger(__name__)
 
@@ -55,8 +55,7 @@ class RiskEngine:
         self._peak_equity = initial_equity
         self._sizer = PositionSizer()
         self._exposure = ExposureTracker()
-        self._kill_monitor = KillSwitchMonitor(config.kill_switches)
-        self._trades: list[Trade] = []
+        self._risk_ladder = RiskLadder(config.risk_ladder)
         # VIX rolling window for volatility adjustment (252-day trailing)
         self._vix_window: deque[float] = deque(maxlen=252)
         self._current_vix: float | None = None
@@ -74,20 +73,16 @@ class RiskEngine:
         Returns:
             RiskDecision indicating approval or rejection with reason.
         """
-        # Step 1: Kill switch check.
-        ks_status = self._kill_monitor.check(
-            trades=self._trades,
-            current_drawdown=self.current_drawdown,
-            peak_drawdown=self.current_drawdown,
-            strategy=signal.strategy,
-        )
-        if ks_status.triggered:
-            reason = f"Kill switch triggered: {ks_status.reason}"
+        # Step 1: Risk ladder — halt check (Kill Switch state).
+        if self._risk_ladder.is_halted(signal.strategy):
+            state = self._risk_ladder.get_effective_state(signal.strategy)
+            reason = f"Risk ladder halted: state={state.value}"
             logger.warning("Risk REJECTED [%s %s]: %s", signal.strategy, signal.symbol, reason)
             return RiskDecision(approved=False, rejection_reason=reason)
 
-        # Step 2: Drawdown throttle -- get effective R% and heat cap.
-        effective_r, effective_heat_cap = self._get_throttle_level()
+        # Step 2: Risk ladder — get scaled R% and heat cap.
+        r_scale, effective_heat_cap = self._risk_ladder.get_scaling(signal.strategy)
+        effective_r = self._config.r_percent * r_scale
 
         # Step 3: Volatility adjustment — reduce heat cap when VIX is elevated.
         vol_cfg = self._config.volatility_adjustment
@@ -210,7 +205,9 @@ class RiskEngine:
         self._vix_window.append(vix)
 
     def update_equity(self, equity: float) -> None:
-        """Update current equity and track peak for drawdown calculation.
+        """Update current equity and advance the risk ladder by one trading day.
+
+        Called once per trading day by the backtest engine.
 
         Args:
             equity: New equity value.
@@ -218,14 +215,15 @@ class RiskEngine:
         self._equity = equity
         if equity > self._peak_equity:
             self._peak_equity = equity
+        self._risk_ladder.advance_day(self.current_drawdown)
 
     def record_trade(self, trade: Trade) -> None:
-        """Record a completed trade for kill switch evaluation.
+        """Record a completed trade for risk ladder evaluation.
 
         Args:
             trade: The completed trade.
         """
-        self._trades.append(trade)
+        self._risk_ladder.on_trade_closed(trade)
 
     def update_positions(self, positions: list[Position]) -> None:
         """Replace the full list of open positions in the exposure tracker.
@@ -260,19 +258,7 @@ class RiskEngine:
     # Internal
     # ------------------------------------------------------------------
 
-    def _get_throttle_level(self) -> tuple[float, float]:
-        """Get effective r_percent and max_heat_r based on current drawdown.
-
-        Iterates through configured drawdown throttle levels and returns
-        the first matching level.  Falls back to the base config values
-        if no level matches.
-
-        Returns:
-            Tuple of (effective_r_percent, effective_max_heat_r).
-        """
-        dd = self.current_drawdown
-        for level in self._config.drawdown_throttle:
-            low, high = level.dd_range[0], level.dd_range[1]
-            if low <= dd < high:
-                return level.r_percent, level.max_heat_r
-        return self._config.r_percent, self._config.max_heat_r
+    @property
+    def risk_ladder(self) -> RiskLadder:
+        """Expose the risk ladder for inspection and testing."""
+        return self._risk_ladder
