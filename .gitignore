@@ -40,8 +40,9 @@ htmlcov/
 .tox/
 .hypothesis/
 
-# Data files (local storage) - only root level
+# Data files and generated outputs (local storage) - only root level
 /data/
+/output/
 *.db
 *.sqlite
 *.sqlite3

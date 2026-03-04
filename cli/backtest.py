@@ -108,9 +108,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--results-dir",
         type=str,
-        default="data/results",
+        default="output/backtest",
         help="Base directory for results. Each run is saved to "
-             "data/results/<strategy>/YYYYMMDD-HHMM_<start>_<end>/",
+             "output/backtest/<strategy>/YYYYMMDD-HHMM_<start>_<end>/",
     )
 
     parser.add_argument(

@@ -35,7 +35,14 @@
       "Bash(/usr/local/opt/python@3.13/bin/python3:*)",
       "Bash(/usr/local/opt/python@3.13/bin/python3.13:*)",
       "Bash(source:*)",
-      "Bash(pip install:*)"
+      "Bash(pip install:*)",
+      "Bash(~/.cargo/bin/uv run:*)",
+      "Bash(/usr/local/bin/uv run:*)",
+      "Bash(PYTHONPATH=src /usr/bin/python3:*)",
+      "Bash(.venv/bin/pytest:*)",
+      "Bash(PYTHONPATH=src .venv/bin/python:*)",
+      "Bash(PYTHONPATH=src .venv/bin/pytest:*)",
+      "Bash(.venv/bin/python:*)"
     ]
   }
 }

@@ -18,7 +18,7 @@ class AccountConfig(BaseModel):
 
 class PathsConfig(BaseModel):
     data_dir: str = "data/"
-    clean_dir: str = "data/clean/daily/"
+    clean_dir: str = "data/market/daily/"
     db_path: str = "data/serenity.db"
 
     def resolve(self, project_root: Path) -> PathsConfig:

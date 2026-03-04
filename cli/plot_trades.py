@@ -15,7 +15,7 @@ Usage:
     python cli/plot_trades.py --top 10 --show-ma
 
     # Custom results / data directory
-    python cli/plot_trades.py --results data/results --data-dir data/clean/daily --top 20
+    python cli/plot_trades.py --results output/backtest --data-dir data/market/daily --top 20
 """
 
 from __future__ import annotations
@@ -59,11 +59,11 @@ def parse_args() -> argparse.Namespace:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,
     )
-    parser.add_argument("--results", default="data/results",
+    parser.add_argument("--results", default="output/backtest",
                         help="Base, strategy, or specific run directory. Auto-resolves to "
                              "the latest run with a trades.csv. "
-                             "Structure: data/results/<strategy>/YYYYMMDD_HHMMSS-HHMMSS/")
-    parser.add_argument("--data-dir", default="data/clean/daily",
+                             "Structure: output/backtest/<strategy>/YYYYMMDD_HHMMSS-HHMMSS/")
+    parser.add_argument("--data-dir", default="data/market/daily",
                         help="Directory with per-symbol parquet files")
     parser.add_argument("--output", default=None,
                         help="Output directory for charts (default: <results>/trades/)")
@@ -87,9 +87,9 @@ def resolve_results_dir(results_arg: Path) -> Path:
     """Resolve to the most recent *completed* run sub-directory.
 
     Accepts three forms:
-    - Specific run dir:   data/results/pullback_minimal/20260303_014200-014537/  → used directly
-    - Strategy dir:       data/results/pullback_minimal/                          → latest run inside
-    - Base dir:           data/results/                                           → latest run across all strategies
+    - Specific run dir:   output/backtest/pullback_minimal/20260303_014200-014537/  → used directly
+    - Strategy dir:       output/backtest/pullback_minimal/                          → latest run inside
+    - Base dir:           output/backtest/                                           → latest run across all strategies
 
     Run directory naming (produced by cli/backtest.py):
       YYYYMMDD_HHMMSS           — in-progress (no trades.csv yet)

@@ -3,7 +3,7 @@ account:
   currency: USD
 paths:
   data_dir: data/
-  clean_dir: data/clean/daily/
+  clean_dir: data/market/daily/
   db_path: data/serenity.db
 logging:
   level: INFO

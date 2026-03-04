@@ -449,6 +449,8 @@ class BacktestResult:
                 "direction": t.position.direction.value,
                 "entry_date": t.position.entry_date,
                 "entry_price": t.position.entry_price,
+                "stop_price": t.position.stop_price,
+                "target_price": t.position.target_price,
                 "exit_date": t.exit_date,
                 "exit_price": t.exit_price,
                 "shares": t.position.shares,
