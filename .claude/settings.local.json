@@ -42,7 +42,8 @@
       "Bash(.venv/bin/pytest:*)",
       "Bash(PYTHONPATH=src .venv/bin/python:*)",
       "Bash(PYTHONPATH=src .venv/bin/pytest:*)",
-      "Bash(.venv/bin/python:*)"
+      "Bash(.venv/bin/python:*)",
+      "Bash(git:*)"
     ]
   }
 }
