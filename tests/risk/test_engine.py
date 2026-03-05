@@ -506,7 +506,7 @@ class TestRiskLadder:
     def test_loss_streak_triggers_caution(self):
         """6 consecutive losses triggers Caution per-strategy."""
         ladder = self._make_ladder()
-        strategy = "pullback_v1"
+        strategy = "pullback_m001"
         for _ in range(6):
             ladder.on_trade_closed(create_trade(-50.0, -1.0, strategy))
         # Portfolio state is Normal, but strategy state should be Caution
@@ -516,7 +516,7 @@ class TestRiskLadder:
     def test_loss_streak_triggers_defensive(self):
         """8 consecutive losses triggers Defensive per-strategy."""
         ladder = self._make_ladder()
-        strategy = "pullback_v1"
+        strategy = "pullback_m001"
         for _ in range(8):
             ladder.on_trade_closed(create_trade(-50.0, -1.0, strategy))
         assert ladder.get_effective_state(strategy) == RiskState.DEFENSIVE
@@ -524,7 +524,7 @@ class TestRiskLadder:
     def test_loss_streak_triggers_kill_switch(self):
         """10 consecutive losses triggers Kill Switch per-strategy."""
         ladder = self._make_ladder()
-        strategy = "pullback_v1"
+        strategy = "pullback_m001"
         for _ in range(10):
             ladder.on_trade_closed(create_trade(-50.0, -1.0, strategy))
         assert ladder.get_effective_state(strategy) == RiskState.KILL_SWITCH
@@ -533,7 +533,7 @@ class TestRiskLadder:
     def test_winning_trade_resets_streak(self):
         """A winning trade resets the loss streak."""
         ladder = self._make_ladder()
-        strategy = "pullback_v1"
+        strategy = "pullback_m001"
         for _ in range(7):
             ladder.on_trade_closed(create_trade(-50.0, -1.0, strategy))
         assert ladder.consecutive_losses(strategy) == 7

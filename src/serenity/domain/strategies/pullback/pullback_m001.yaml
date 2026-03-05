@@ -1,9 +1,9 @@
-# Pullback Strategy — v1
+# Pullback Strategy — m001
 # Single 100MA, pure price action. No indicator gates.
 # Trailing stop activates at 2.5R, trails at 2×ATR.
 # Regime handling: via risk engine overlay (not strategy-layer gate — see design/12)
 
-name: pullback_v1
+name: pullback_m001
 enabled: true
 universe: liquid_sp500
 instrument_mode: stocks_only

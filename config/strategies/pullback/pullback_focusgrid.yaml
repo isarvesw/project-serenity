@@ -11,7 +11,7 @@
 # This grid: 3 × 2 × 2 × 2 × 2 = 48 combos
 # Focus: refined MA range, RSI-only filter, both stop methods (now fixed)
 
-base_strategy: pullback_v1
+base_strategy: pullback_m001
 
 axes:
   parameters.ma_period: [100, 115, 125]

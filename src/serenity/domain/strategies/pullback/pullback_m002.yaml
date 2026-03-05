@@ -1,9 +1,9 @@
-# Pullback Strategy — v2
+# Pullback Strategy — m002
 # Dual MA (50/100) with ADX trend gate + RSI pullback quality gate.
 # ATR-based stop. Fixed 2.5R target, no trailing.
 # Regime handling: via risk engine overlay (not strategy-layer gate — see design/12)
 
-name: pullback_v2
+name: pullback_m002
 enabled: true
 universe: liquid_sp500
 instrument_mode: stocks_only

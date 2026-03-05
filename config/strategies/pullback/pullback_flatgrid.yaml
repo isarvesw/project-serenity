@@ -9,7 +9,7 @@
 # All axes override specific keys in that config.
 # Axes with N values × M axes = total combos.
 
-base_strategy: pullback_v1
+base_strategy: pullback_m001
 
 description: |
   Coarse cross-product sweep for the pullback strategy.

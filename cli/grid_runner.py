@@ -25,6 +25,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
+from serenity.analytics import update_manifest, write_manifest
 from serenity.config.grid_loader import generate_combos, load_grid_config
 from serenity.config.loader import load_config
 from serenity.domain import RiskEngine, UniverseBuilder
@@ -37,9 +38,9 @@ from serenity.platform import DataService, DataStore, YFinanceProvider
 # Maps strategy config names to their implementation classes.
 # Update when new strategies are added.
 STRATEGY_CLASSES = {
-    "pullback_v1": PullbackStrategy,
-    "pullback_v2": PullbackStrategy,
-    "pullback_v3": PullbackStrategy,
+    "pullback_m001": PullbackStrategy,
+    "pullback_m002": PullbackStrategy,
+    "pullback_m003": PullbackStrategy,
 }
 
 
@@ -240,6 +241,25 @@ def main() -> int:
     )
     results_dir.mkdir(parents=True, exist_ok=True)
 
+    # Write manifest at run start (status=in_progress)
+    # strategy_cfg is None for grid_sweep — no single config defines the run.
+    manifest_path = results_dir / "manifest.yaml"
+    write_manifest(
+        path=manifest_path,
+        run_type="grid_sweep",
+        model_name=base_name,
+        overlays=[],
+        strategy_cfg=None,
+        risk_cfg=config.risk,
+        run_params={
+            "start_date": str(start_date),
+            "end_date": str(end_date),
+            "universe": args.universe if args.universe else None,
+            "symbols_count": len(symbols),
+            "grid_path": str(grid_path),
+        },
+    )
+
     # Run all combos
     rows = []
     initial_equity = config.settings.account.initial_equity
@@ -297,6 +317,28 @@ def main() -> int:
     summary_csv = results_dir / "summary.csv"
     summary_df.to_csv(summary_csv, index=False)
     console.info(f"Summary saved: {summary_csv} ({len(rows)} rows)")
+
+    # Update manifest with completed status and grid summary
+    top_row = summary_df.iloc[0].to_dict() if not summary_df.empty else {}
+    # Separate the metric columns from param columns for top_combo
+    metric_cols = {"combo_id", "total_return_pct", "max_drawdown_pct", "sharpe_ratio",
+                   "total_trades", "win_rate", "expectancy_r", "profit_factor"}
+    top_params = {k: v for k, v in top_row.items() if k not in metric_cols}
+    top_combo: dict = {
+        "expectancy_r": round(float(top_row.get("expectancy_r", 0.0)), 4),
+        "params": top_params,
+    }
+    combos_failed = len(combos) - len(rows)
+    update_manifest(
+        manifest_path,
+        status="completed",
+        results={
+            "combos_run": len(rows),
+            "combos_failed": combos_failed,
+            "top_combo": top_combo,
+            "summary_csv": str(summary_csv),
+        },
+    )
 
     # Print top N
     n = args.top if args.top > 0 else len(summary_df)

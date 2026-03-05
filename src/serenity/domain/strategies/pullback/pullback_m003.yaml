@@ -1,17 +1,17 @@
-# Pullback Strategy — v3
+# Pullback Strategy — m003
 # Grid-optimized: best E(R) from 144-combo flatgrid + 24-combo focusgrid sweeps.
-# Key changes from v1: RSI filter enabled (40-50 zone), target raised to 3.0R.
+# Key changes from m001: RSI filter enabled (40-50 zone), target raised to 3.0R.
 # Validation: 2021-2023, 417 symbols — E(R)=+0.462R, DD=26.9%, Sharpe=0.428, T=75
 #
 # Grid results summary:
 #   - RSI filter (40-50 zone) selects higher-quality pullbacks
-#   - target_r=3.0 (vs 2.5 in v1) improves E(R) significantly: +0.462 vs +0.094
+#   - target_r=3.0 (vs 2.5 in m001) improves E(R) significantly: +0.462 vs +0.094
 #   - ma_period=100 remains optimal at this MA length
 #   - pullback_low stop method outperforms atr_multiple for RSI-filtered entries
 #
 # See: data/results/grid/pullback_focusgrid/20260304_145913/summary.csv
 
-name: pullback_v3
+name: pullback_m003
 enabled: true
 universe: liquid_sp500
 instrument_mode: stocks_only

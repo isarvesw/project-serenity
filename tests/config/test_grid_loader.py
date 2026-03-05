@@ -118,7 +118,7 @@ class TestGenerateCombos:
 class TestLoadGridConfig:
     def test_loads_flatgrid_yaml(self):
         grid = load_grid_config("config/strategies/pullback/pullback_flatgrid.yaml")
-        assert grid.base_strategy == "pullback_v1"
+        assert grid.base_strategy == "pullback_m001"
         assert grid.combo_count == 144
         assert "parameters.ma_period" in grid.axes
         assert [75, 100, 125] == grid.axes["parameters.ma_period"]

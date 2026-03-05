@@ -16,6 +16,7 @@ from pathlib import Path
 # Add src to path so we can import serenity
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
+from serenity.analytics import update_manifest, write_manifest
 from serenity.analytics.charts import plot_backtest_results
 from serenity.analytics.reports import format_metrics_report
 from serenity.execution import BacktestEngine
@@ -32,9 +33,9 @@ from serenity.domain.strategies.pullback import PullbackStrategy
 # Registry mapping config names to strategy classes.
 # Add new strategies here as they are implemented.
 STRATEGY_CLASSES = {
-    "pullback_v1": PullbackStrategy,
-    "pullback_v2": PullbackStrategy,
-    "pullback_v3": PullbackStrategy,
+    "pullback_m001": PullbackStrategy,
+    "pullback_m002": PullbackStrategy,
+    "pullback_m003": PullbackStrategy,
 }
 
 
@@ -389,6 +390,27 @@ def main() -> int:
     results_dir.mkdir(parents=True, exist_ok=True)
     logger.info(f"Results directory: {results_dir}")
 
+    # Write run manifest at start (status=in_progress)
+    manifest_path = results_dir / "manifest.yaml"
+    strategy_cfg_for_manifest = None
+    if args.strategy is not None and strategies:
+        # Retrieve the (possibly overlay-patched) config from the resolved strategy
+        strategy_cfg_for_manifest = config.strategies.get(args.strategy)
+    write_manifest(
+        path=manifest_path,
+        run_type="backtest",
+        model_name=strategy_label,
+        overlays=args.overlays or [],
+        strategy_cfg=strategy_cfg_for_manifest,
+        risk_cfg=config.risk,
+        run_params={
+            "start_date": str(start_date),
+            "end_date": str(end_date),
+            "universe": args.universe,
+            "symbols_count": len(args.symbols),
+        },
+    )
+
     # Run backtest
     logger.info("")
     logger.info("=" * 60)
@@ -399,6 +421,7 @@ def main() -> int:
         result = backtest_engine.run(data, start_date, end_date, vix_data=vix_data, spy_data=spy_df)
     except Exception as e:
         logger.exception("Backtest failed with error:")
+        update_manifest(manifest_path, status="failed", results={})
         error_dir = results_dir.parent / f"{run_start.strftime('%Y%m%d_%H%M%S')}-error"
         try:
             results_dir.rename(error_dir)
@@ -408,6 +431,20 @@ def main() -> int:
         return 1
 
     run_end = _dt.now()
+
+    # Update manifest with completed status and key metrics
+    m = result.metrics
+    update_manifest(
+        manifest_path,
+        status="completed",
+        results={
+            "expectancy_r": round(m.expectancy_r, 4),
+            "total_return_pct": round(m.total_return_pct, 4),
+            "sharpe_ratio": round(m.sharpe_ratio, 4),
+            "max_drawdown_pct": round(m.max_drawdown_pct, 4),
+            "total_trades": m.total_trades,
+        },
+    )
 
     # Print results
     logger.info("")

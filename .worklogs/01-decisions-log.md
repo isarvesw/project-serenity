@@ -1693,6 +1693,166 @@ ethical_denylist:
 
 ---
 
+## D-040: Pipeline Vocabulary — Zone + Stage + Model
+**Date:** 2026-03-04
+**Status:** CONFIRMED
+**Context:** Multiple naming conflicts arose: "stage" overlapped with system evolution stages (Stage 1/2/3),
+  "v1/v2/v3" version suffixes overlapped with generic software versioning. Needed non-conflicting vocabulary
+  for (a) pipeline checkpoints and (b) promoted/optimized strategy configs.
+**Decision:**
+- **Zone**: Lab / Paper / Live — the three environments a strategy progresses through
+- **Stage**: The step within each zone (e.g., "Lab Zone - Stage 2" = walk-forward). "Stage" kept deliberately;
+  disambiguated by the Zone prefix. Revisit if naming proves confusing.
+- **Model**: A promoted, tested strategy configuration (e.g., `m001`, `m002`). Opaque sequential ID with a
+  registry file mapping IDs to human descriptions. Replaces ad-hoc v1/v2/v3 suffixes for promoted configs.
+**Rationale:**
+- Zone prefix makes "stage" unambiguous in context ("Lab Zone Stage 2" ≠ "Stage 1 business phase")
+- Opaque model IDs (m001, m002) avoid implying linear improvement — each model may explore a different
+  hypothesis. Registry provides human-readable descriptions without polluting the ID space.
+- "Model" fits the mental model of systematic trading (ML parallels, drug-trial parallels) without
+  being overly technical.
+**Alternatives considered:**
+- "Gate": rejected — conflicts with order flow / funnel terminology
+- "Lap": liked briefly for cyclic feel ("Lab Zone Lap 2"), but "stage" with Zone prefix achieves same clarity
+- "Step": clean but generic; Zone + Stage provides more semantic weight
+- Semantic versioning (pullback_2.3.11): appealing for granularity but doesn't map naturally to our pipeline
+**Trace:** Naming used in checkpoints, plans, and future config registry. Model IDs start at m001.
+
+---
+
+## D-041: Parameter Optimization — Flatgrid + Bayesian in Parallel
+**Date:** 2026-03-04
+**Status:** CONFIRMED (design decision; implementation deferred)
+**Context:** After completing the flatgrid → focusgrid pipeline for pullback_v3, discussed
+  whether Bayesian optimization (Optuna) should replace or complement grid sweeps.
+**Decision:** Run flatgrid and Bayesian **in parallel**, then cross-interpret results.
+  They are complementary, not alternatives — each answers a different question.
+- **Flatgrid**: maps the full landscape, reveals structural patterns (e.g. "ADX always hurts"),
+  gives intuition about the parameter space. Always runs first for a new strategy.
+- **Bayesian (Optuna)**: finds the precise optimum efficiently, searches continuous parameter
+  ranges, scales to large spaces. Replaces the manual focusgrid for fine-tuning.
+- **Cross-interpretation rule**: if both agree on the winner → high confidence in promotion.
+  If they disagree → investigate before promoting.
+**Rationale:**
+- Focusgrid was a manual substitute for Bayesian — we read flatgrid results and hand-crafted
+  targeted combos. Bayesian automates that step and does it more precisely.
+- Flatgrid insight (full landscape) cannot be replaced by Bayesian — it only finds the optimum,
+  not the shape of the space around it.
+- Running both in parallel is feasible at our current scale (~2.5hrs for 144 combos).
+**Alternatives considered:**
+- Flatgrid → Bayesian (sequential): redundant — Bayesian already does the focusgrid job
+- Bayesian only: loses landscape insight, can't spot structural patterns across the whole space
+**Trace:** `design/15-ml-optimization-and-analysis.md` (Level 1 section)
+**Implementation:** `cli/bayes_runner.py` (to be built; Optuna as the optimizer)
+
+---
+
+## D-042: ML Scope for Serenity Stages
+**Date:** 2026-03-04
+**Status:** CONFIRMED
+**Context:** After exploring ML possibilities for parameter optimization and signal analysis,
+  needed to define what belongs in Stage 1 vs later stages without going down rabbit holes.
+**Decision:**
+- **Stage 1**: Two focused ML additions, both read-only/additive:
+  1. `cli/bayes_runner.py` — Bayesian optimization (Optuna) as parallel track alongside flatgrid.
+     Build when onboarding the next strategy (natural trigger). P2.
+  2. `cli/analyze_features.py` — Feature importance script (Random Forest) on trades CSV.
+     Post-hoc analysis only, no engine changes. P2.
+- **Stage 3-4**: Full ML enablement — RF surrogate models, multi-window optimization,
+  ML signal generation. Requires 2+ years of live trade data.
+- **Core pipeline unchanged**: grid sweep → focusgrid → promotion stays as-is. ML is an
+  add-on layer, never a replacement for the systematic foundation.
+**Rationale:**
+- ML signal generation needs large, stable sample sizes — 55 trades/year is too few
+- Non-stationarity of financial time series makes early ML fragile and hard to debug
+- Bayesian and feature importance are self-contained scripts, bounded scope, high value
+- "Keep it serene" — complexity should be proportional to the stage of the system
+**Trace:** `design/15-ml-optimization-and-analysis.md`
+**Supersedes:** none. Complements D-041 (Bayesian optimization decision).
+
+---
+
+## D-043: Config Hierarchy Naming — Strategy / Model / Setup
+
+**Date:** 2026-03-04
+**Status:** CONFIRMED
+**Context:** Needed precise vocabulary to distinguish (a) the algorithm, (b) a tuned parameter set, and
+  (c) a runtime combination with overlays — particularly to know what is being validated during backtesting.
+**Decision:**
+- **Strategy**: The algorithm (Python class, e.g. `PullbackStrategy`). Defines signal logic, not parameter values.
+- **Model**: Strategy + specific tuned parameter set, committed as a YAML file (e.g. `pullback_m001`). The stable,
+  named, versioned unit. Backtest results are attributed to a model. Registry in `config/strategies/<strategy>/model-registry.yaml` (see D-045).
+- **Setup**: A model + one or more overlays applied at runtime (e.g. `pullback_m003 --overlay stops/atr_stop`).
+  Ad-hoc, not committed. Used for experimentation. If a setup proves better, it is promoted to a new model.
+
+**Backtesting implication:**
+- Running without overlays → testing a **model** → results go in the model registry as validation data.
+- Running with overlays → testing a **setup** → results are scratch/exploration, not attributed to the model.
+- Grid runner and walk-forward only operate on models (no overlay support). `backtest.py` can do either.
+
+**Rationale:**
+- "Config" was too generic and overloaded (YAML files, system config, runtime config all called "config")
+- "Setup" is natural trading vocabulary ("my current pullback setup") and clearly implies model + customization
+- The three-layer hierarchy maps cleanly to: code → data → runtime
+
+**Trace:** D-040 established "model" vocabulary; this decision extends it with "strategy" and "setup" layers.
+
+---
+
+## D-044: Run Manifests — Pipeline-Wide Reproducibility
+**Date:** 2026-03-04
+**Status:** CONFIRMED
+**Context:** Backtest, grid sweep, and walk-forward runs each produce output artifacts (CSVs, PDFs,
+  charts) but nothing captured the complete specification that produced them: which model, which
+  risk config, which overlays, which date range, which universe. Without this, reproducing any
+  run or comparing two runs requires manual reconstruction from CLI history.
+**Decision:** Every CLI run (backtest, grid_sweep, walk_forward) writes a `manifest.yaml` to
+  its results directory. The manifest captures: run_id, run_type, timestamp, status, full model
+  config snapshot (model_dump), full risk config snapshot (model_dump), overlays applied, run
+  params (dates, universe, symbols_count), and results (metrics written at run completion).
+  Status transitions: in_progress → completed | failed.
+**Rationale:**
+- One file per run provides instant context: open the results dir, read manifest.yaml, know exactly
+  what produced these results — no CLI history mining required.
+- Full config snapshot (not just the name) guards against config drift: even if pullback_m003.yaml
+  is later edited, the manifest records what the config said at run time.
+- Overlays captured separately from model config (D-043 vocabulary: setup = model + overlays).
+- write_manifest / update_manifest API is intentionally minimal and write-only — no reader API
+  needed at this stage.
+- PyYAML already in project (no new dependencies).
+**Alternatives considered:**
+- JSON instead of YAML: rejected — YAML is more human-readable for config inspection.
+- Append to a run registry file: rejected — one-file-per-run is simpler and self-contained.
+- Auto-read manifests to build a run database: deferred — useful later, not needed now.
+**Trace:**
+- `src/serenity/analytics/manifest.py` — write_manifest, update_manifest
+- `src/serenity/analytics/__init__.py` — exports
+- `cli/backtest.py`, `cli/grid_runner.py`, `cli/walk_forward.py` — integration points
+
+---
+
+## D-045: Per-Strategy Model Registry
+**Date:** 2026-03-04
+**Status:** CONFIRMED
+**Context:** The model registry for pullback lived at `config/registry/pullback_models.yaml` — a central
+  directory that would grow into a flat list of files as more strategies are added. Nothing else lived in
+  `config/registry/`; it was a directory-of-one with no clear path to scaling.
+**Decision:** Model registry lives at `config/strategies/<strategy>/model-registry.yaml` instead of a
+  central `config/registry/` directory. First instance: `config/strategies/pullback/model-registry.yaml`.
+  The old `config/registry/` directory has been removed.
+**Rationale:**
+- Cohesion: registry lives next to the model YAML files it references (same `config/strategies/pullback/` dir)
+- Isolation: strategies evolve independently — pullback registry changes don't touch breakout's directory
+- Discoverability: all strategy artifacts (models, registry, grid configs) live in one place per strategy
+- Scales naturally: adding a new strategy means creating `config/strategies/<name>/` with its own registry
+- Aggregation: a future query tool can glob `config/strategies/*/model-registry.yaml` when cross-strategy views are needed
+**Alternatives considered:**
+- Keep central `config/registry/`: rejected — poor cohesion, scales into an unstructured flat list
+- One combined multi-strategy registry file: rejected — tight coupling between independent strategies
+**Trace:** `config/strategies/pullback/model-registry.yaml` (new location)
+
+---
+
 ## D-XXX: [Decision Title]
 **Date:** YYYY-MM-DD
 **Status:** CONFIRMED | SUPERSEDED | FLAGGED | ABANDONED
