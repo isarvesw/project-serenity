@@ -1853,6 +1853,106 @@ ethical_denylist:
 
 ---
 
+## D-046: Manifest creation — CLI-internal (deferred refactor)
+**Date:** 2026-03-04
+**Status:** DEFERRED
+**Context:** Each CLI script (`backtest.py`, `grid_runner.py`, `walk_forward.py`) creates the run manifest
+  inline after resolving args and configs. The manifest is a side-effect of the CLI run, not a first-class
+  input. The alternative — constructing a `RunSpec`/manifest object externally and passing it to the engine —
+  was evaluated.
+**Decision:** Keep the current CLI-internal manifest creation approach. Do not introduce a RunSpec parameter
+  layer yet. This is the correct design for a single-entrypoint CLI workflow.
+**Rationale:**
+- No programmatic batch runner exists today; the RunSpec pattern has no payoff yet
+- Adding a RunSpec construction layer now introduces complexity without immediate benefit
+- The refactor will be naturally motivated when a rolling-window orchestrator or batch runner is built
+- The design of RunSpec should emerge from the orchestrator's actual needs, not be designed speculatively
+**Alternative considered:** Caller constructs a RunSpec/manifest object first, then passes it to the engine
+  function. CLI becomes a thin wrapper that builds RunSpec from args and delegates. This is the right
+  design for batch/programmatic use — just not yet.
+**Trigger for revisit:** When implementing a rolling-window backtesting orchestrator or any component that
+  launches more than one run programmatically.
+**Design doc:** `design/16-manifest-as-run-spec.md`
+
+---
+
+## D-047: Regime-Aware Parameter Sensitivity — RF Spike
+**Date:** 2026-03-04
+**Status:** CONFIRMED (spike only — not production)
+**Context:** Grid sweeps optimise parameters against a single time window. A parameter
+  combination that scores well on a full-period sweep may be regime-tuned rather than
+  structurally robust. No systematic method exists today to distinguish robust parameters
+  from regime-specific ones.
+**Decision:** Run regime-sliced grid sweeps (bear, recovery, bull, full-period windows),
+  build a results matrix (combo × regime → expectancy), and use a scikit-learn
+  RandomForestRegressor to rank parameter importances. Implement as an isolated Jupyter
+  notebook spike. scikit-learn is a spike-only dependency — not added to the main pipeline.
+**Rationale:**
+- RF captures parameter interactions that simple groupby aggregations miss
+- Regime-sliced results matrix gives signal on which params are robust vs. regime-tuned
+- Spike container keeps ML out of the production pipeline
+- Output is qualitative design input for m004, not a mechanical selection rule
+**Boundary:** Informs model design only. Walk-forward OOS validation remains the gate
+  for promoting any new model. This does not replace or shortcut that process.
+**Trigger for execution:** After rolling window WF results reviewed + regime-sliced
+  grid sweeps complete.
+**Design doc:** `design/18-regime-aware-param-sensitivity.md`
+
+---
+
+## D-048: Tiered model registry with hypothesis tracking
+**Date:** 2026-03-04
+**Status:** CONFIRMED
+**Context:** Model registry was a flat list of promoted models with inline `status` fields
+  (active/reference). Hypothesis testing (m003_hXX variants) needed a home that preserves
+  audit trail without polluting the promoted model list. A flat structure gives no clear
+  place to record experiments-in-progress or failed experiments.
+**Decision:** Four tiers in `model-registry.yaml` — active (current production candidate),
+  reference (validated historical baselines, not traded), hypothesis (controlled experiments,
+  one change per entry, manually maintained, never written by CLI), retired (failed hypothesis
+  runs, kept for institutional memory). Paper and live tiers added when those stages begin.
+  Hypothesis entries carry: parent model ID, one-sentence hypothesis, exact param_change,
+  status, and oos_expectancy_r. Naming convention: `{parent_id}_h{sequence}` (e.g.
+  `pullback_m003_h01`). A passing hypothesis is promoted as the next sequential model ID
+  (e.g. m004) into the active tier.
+**Rationale:**
+- Registry becomes a full audit trail, not just a winner list
+- Lineage preserved via the `parent` field — every model traces back to its origin
+- Failed experiments kept in the retired tier (same principle as failed spikes — negative
+  results are institutional memory)
+- Human-maintained: CLI never writes to the registry, eliminating accidental mutation
+- Separation of concerns: hypothesis tier clearly distinguishes experiments from validated models
+
+**Trace:** `config/strategies/pullback/model-registry.yaml`, `.worklogs/design/19-model-tuning-process.md`
+
+---
+
+## D-049: Overlay taxonomy — filter, bracket, risk, sizing (+ future groups)
+**Date:** 2026-03-04
+**Status:** CONFIRMED
+**Context:** Overlay system started as strategy-level config modifications. Design discussion
+  revealed overlays span multiple system layers with different composition semantics. "Strategy
+  overlay" was too coarse — it conflated binary gates (filters) with value overrides (bracket/
+  trade structure).
+**Decision:** Seven overlay groups defined — filter (entry/exit gates), bracket (trade structure:
+  entry trigger, stop, target, trailing), risk (ladder thresholds), sizing (r_percent, r_scale),
+  universe/execution/regime (future). "Bracket" chosen over "parameter", "tuning", "entry/exit",
+  "timing" — bracket is a domain term that precisely captures entry + stop + target as a unit.
+**Rationale:**
+- Filter and bracket have different composition semantics (additive vs. last-write-wins),
+  justifying the split
+- Risk and sizing are separate concerns: risk controls *when* to act (ladder state transitions),
+  sizing controls *how much* to act (R values)
+- Taxonomy established now so future overlay groups have a defined home
+- Universe, execution, and regime groups named but not implemented — deferred to later stages
+
+**Implementation note:** Only strategy-level overlays (a mix of filter + bracket) exist today.
+  Risk/sizing overlays require extending overlay application logic to patch risk config fields.
+
+**Trace:** `.worklogs/design/20-overlay-taxonomy.md`
+
+---
+
 ## D-XXX: [Decision Title]
 **Date:** YYYY-MM-DD
 **Status:** CONFIRMED | SUPERSEDED | FLAGGED | ABANDONED

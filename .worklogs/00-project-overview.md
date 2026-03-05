@@ -1,12 +1,14 @@
 # Serenity Project Overview
 
-**Last Updated:** 2026-03-03 18:00
+**Last Updated:** 2026-03-04 22:30
 
 ---
 
 ## Quick Links
 
-- **Latest Status:** [2026-03-04-185238](checkpoints/2026-03-04-185238.md) **PER-STRATEGY MODEL REGISTRY — config/strategies/pullback/model-registry.yaml**
+- **Latest Status:** [2026-03-04-223000](checkpoints/2026-03-04-223000.md) **MANIFESTS+TUNING PROCESS+OVERLAY TAXONOMY — 2025 REGIME WEAKNESS CONFIRMED x3 — OVERNIGHT GRID SWEEPS RUNNING**
+- **Previous:** [2026-03-04-200935](checkpoints/2026-03-04-200935.md) **WF+BT COMPLETE — 2024 OOS=+2.591R, 2025 OOS=-0.109R, BT-1 E(R)=+0.3145R — REGIME SENSITIVE**
+- **Previous:** [2026-03-04-185238](checkpoints/2026-03-04-185238.md) **PER-STRATEGY MODEL REGISTRY — config/strategies/pullback/model-registry.yaml**
 - **Previous:** [2026-03-04-184901](checkpoints/2026-03-04-184901.md) **RUN MANIFESTS LIVE — PIPELINE-WIDE REPRODUCIBILITY — ALL CLI RUNS PRODUCE manifest.yaml**
 - **Previous:** [2026-03-04-1630](checkpoints/2026-03-04-1630.md) **WALK-FORWARD COMPLETE — AVG OOS E(R)=-0.222 — MIXED RESULTS — 2024 OOS TEST NEXT**
 - **Previous:** [2026-03-04-1545](checkpoints/2026-03-04-1545.md) **PULLBACK_V3 PROMOTED — FOCUSGRID COMPLETE — E(R)=0.462 CONFIRMED**

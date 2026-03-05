@@ -168,8 +168,9 @@ def main() -> int:
         is_e = is_s + timedelta(days=wf_config.is_window_days)
         oos_s = is_e + timedelta(days=1)
         oos_e = oos_s + timedelta(days=wf_config.oos_window_days)
-        if oos_e > end_date:
+        if oos_s > end_date:
             break
+        oos_e = min(oos_e, end_date)
         windows_preview.append((wid, is_s, is_e, oos_s, oos_e))
         wid += 1
         cur += timedelta(days=wf_config.step_days)

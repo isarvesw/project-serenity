@@ -1,34 +1,53 @@
 # Pullback Strategy Model Registry
-# Maps model IDs to human descriptions, promotion metadata, and validation results.
+# Tiers: active | reference | hypothesis | retired
+# paper and live tiers added when those stages begin
+#
+# Rules:
+# - active: current production candidate(s) — deployed or being traded
+# - reference: validated models kept as historical baselines — not traded
+# - hypothesis: controlled experiments derived from a parent model (one change each)
+#               manually added here when an experiment begins; never written by CLI
+# - retired: hypothesis tests that ran OOS and failed — kept for institutional memory
+# - paper/live: added when paper/live trading stages begin
+#
+# Registry is human-maintained. CLI runs never write to this file.
+# A hypothesis graduates to active/reference only after passing the OOS gate.
+# Parent field on hypothesis entries preserves lineage.
 
 models:
-  pullback_m001:
-    description: "Pure price action — single MA100, pullback_low stop, target=2.5R. No indicator filters."
-    promoted_date: 2026-03-02
-    status: reference  # baseline config, not actively traded
+  active:
+    pullback_m003:
+      description: "Grid-optimized winner (144-combo flatgrid + 24-combo focusgrid, IS 2021-2023). ma=100, rsi_filter=true, pullback_low stop, target=3R trailing."
+      promoted_date: 2026-03-04
+      oos_expectancy_r: 2.591   # WF-1: IS=2021-2023, OOS=2024
+      notes: "Strong in trending bull (2024). Weak in choppy/rotational (2025). Regime-sensitive by design."
 
-  pullback_m002:
-    description: "Dual MA (50/100) + ADX trend gate + RSI pullback quality gate. ATR stop, target=2.5R."
-    promoted_date: 2026-03-02
-    status: reference
+  reference:
+    pullback_m001:
+      description: "Pure price action — single MA100, pullback_low stop, target=2.5R. No indicator filters."
+      promoted_date: 2026-03-02
+      notes: "Baseline. No filters — useful for isolating filter contribution."
+    pullback_m002:
+      description: "Dual MA (50/100) + ADX trend gate + RSI pullback quality gate. ATR stop, target=2.5R."
+      promoted_date: 2026-03-02
+      notes: "More filters than m001 but not grid-optimized."
 
-  pullback_m003:
-    description: "Grid-optimized winner (144-combo flatgrid + 24-combo focusgrid, IS 2021-2023). MA100 + RSI 40-50 filter, pullback_low stop, target=3.0R."
-    promoted_date: 2026-03-04
-    is_window: "2021-01-01 to 2023-12-31"
-    oos_validation:
-      - year: 2024
-        expectancy_r: 2.59
-        total_return_pct: 56.7
-        sharpe: 1.69
-        max_dd_pct: 12.2
-      - year: 2025
-        expectancy_r: 0.11
-        total_return_pct: 5.8
-        sharpe: 0.12
-        max_dd_pct: 12.2
-    walk_forward:
-      windows: 8
-      date_range: "2021-2025"
-      avg_oos_expectancy_r: 0.457
-    status: active  # current production candidate
+  hypothesis:
+    # Entries added manually when a hypothesis experiment begins.
+    # Format:
+    #   parent: which model this derives from
+    #   hypothesis: the specific claim being tested (one sentence)
+    #   param_change: exact change from parent config (field: old → new)
+    #   status: in_progress | passed | failed
+    #   oos_expectancy_r: (fill in when OOS run completes)
+    # Example (placeholder — remove when first real hypothesis is added):
+    # pullback_m003_h01:
+    #   parent: pullback_m003
+    #   hypothesis: "Regime filter gates 2025-style chop"
+    #   param_change: "use_regime_filter: false → true"
+    #   status: in_progress
+
+  retired:
+    # Hypothesis entries that ran the full OOS gate and failed.
+    # Never delete — failed experiments are institutional memory.
+    # Move from hypothesis: to retired: with a failure_reason note.

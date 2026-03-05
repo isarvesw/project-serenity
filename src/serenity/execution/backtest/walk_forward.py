@@ -174,8 +174,11 @@ class WalkForwardTester:
             oos_start = is_end + timedelta(days=1)
             oos_end = oos_start + timedelta(days=config.oos_window_days)
 
-            if oos_end > end_date:
+            if oos_start > end_date:
                 break
+
+            # Clip OOS end to the data range boundary if it extends slightly past
+            oos_end = min(oos_end, end_date)
 
             windows.append(
                 WalkForwardWindow(

@@ -25,8 +25,8 @@ def _make_run_id(ts: datetime.datetime) -> str:
 def _serialize_value(v: Any) -> Any:
     """Recursively convert values that YAML cannot natively serialize.
 
-    Handles: datetime.date, datetime.datetime, Path, and nested
-    dicts/lists. All other types are passed through unchanged.
+    Handles: datetime.date, datetime.datetime, Path, numpy scalars,
+    and nested dicts/lists. All other types are passed through unchanged.
     """
     if isinstance(v, (datetime.datetime, datetime.date)):
         return v.isoformat()
@@ -36,6 +36,10 @@ def _serialize_value(v: Any) -> Any:
         return {k: _serialize_value(val) for k, val in v.items()}
     if isinstance(v, list):
         return [_serialize_value(item) for item in v]
+    # numpy scalar types (float64, int64, etc.) — convert to native Python
+    type_name = type(v).__module__
+    if type_name == "numpy" or type_name.startswith("numpy."):
+        return v.item()
     return v
 
 
