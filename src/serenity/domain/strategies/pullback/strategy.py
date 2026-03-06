@@ -18,6 +18,7 @@ from serenity.config.models import StrategyConfig
 from serenity.core.enums import Direction
 from serenity.core.models import Signal
 from serenity.domain import Strategy
+from serenity.domain.market.regime import MarketRegime
 from serenity.domain.universe.sectors import load_sector_map
 
 
@@ -41,6 +42,7 @@ class PullbackStrategy(Strategy):
         self._config = config
         self._params = config.parameters
         self._sector_map = load_sector_map()
+        self._current_regime: MarketRegime | None = None
 
         # Validate required parameters
         self._validate_parameters()
@@ -61,6 +63,14 @@ class PullbackStrategy(Strategy):
     def name(self) -> str:
         """Return strategy name from config."""
         return self._config.name
+
+    def set_regime(self, regime: MarketRegime) -> None:
+        """Receive current market regime from the engine each day."""
+        self._current_regime = regime
+
+    def use_4stage_regime(self) -> bool:
+        """Use 4-stage regime when regime_4stage: true is set in config."""
+        return bool(self._params.get("regime_4stage", False))
 
     @property
     def required_lookback_days(self) -> int:
@@ -96,6 +106,12 @@ class PullbackStrategy(Strategy):
         Returns:
             List of Signal objects for symbols meeting entry criteria
         """
+        # Regime gate: if use_regime_filter is enabled, only enter in bull regime.
+        # Trades already open are not affected — this only gates new signals.
+        if self._params.get("use_regime_filter", False):
+            if self._current_regime is None or self._current_regime != MarketRegime.BULL:
+                return []
+
         signals = []
 
         for symbol, df in data.items():

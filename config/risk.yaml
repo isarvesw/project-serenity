@@ -38,6 +38,14 @@ regime_adjustment:
   bull:
     r_scale: 1.0
     heat_cap_scale: 1.0
+  choppy_bull:             # SPY above 200MA but VIX > 50th pct trailing 252d — elevated chop
+    r_scale: 0.5
+    heat_cap_scale: 0.5
+    max_new_entries: 3
+  weak_bull:               # SPY above 200MA but 50MA < 200MA — experimental 4-stage
+    r_scale: 0.5
+    heat_cap_scale: 0.5
+    max_new_entries: 2
   neutral:
     r_scale: 0.5
     heat_cap_scale: 0.5

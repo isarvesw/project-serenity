@@ -1,0 +1,84 @@
+# Pullback Strategy — m003_h07b
+# Hypothesis: 4-stage regime (BULL / WEAK_BULL / NEUTRAL / BEAR) using SPY 50/200MA
+#             relationship gates out Jan-May 2025 style corrections better than the
+#             3-stage 200MA-only filter.
+# Parent: pullback_m003
+# Changes (two simultaneous — structural, not separable):
+#   regime_4stage: false → true   (enables WEAK_BULL classification via SPY 50MA)
+#   use_regime_filter: false → true  (strategy gate blocks on WEAK_BULL/NEUTRAL/BEAR)
+#
+# Context:
+#   h07a tested the 3-stage entry gate (use_regime_filter=true, 200MA only) — OOS 2025
+#   was WORSE than m003 (-0.161R vs -0.109R). The gate rejected valid bull entries while
+#   failing to block the weak periods, because all 2025 weakness occurred while SPY was
+#   classified as BULL under the 3-stage system.
+#
+#   h07b adds a finer classification: when SPY is above 200MA but its 50MA has crossed
+#   below the 200MA (death cross), the regime is WEAK_BULL. The strategy gate blocks
+#   entries in WEAK_BULL (same as NEUTRAL/BEAR). The risk engine also applies neutral
+#   scaling (r_scale=0.5) in WEAK_BULL.
+#
+# The two changes (regime_4stage + use_regime_filter) are structurally inseparable:
+#   - regime_4stage alone: adds WEAK_BULL detection but no entry gate
+#   - use_regime_filter alone with 3-stage: tested in h07a, failed
+#   Together they form the complete 4-stage gate hypothesis.
+#
+# Expected trade-off:
+#   - Fewer trades (WEAK_BULL periods gated out)
+#   - Better 2025 OOS if Jan-May 2025 SPY 50MA < 200MA
+#   - Potential 2024 degradation if WEAK_BULL falsely classifies strong periods
+#
+# Status: in_progress — awaiting WF OOS validation
+
+name: pullback_m003_h07b
+enabled: true
+universe: liquid_sp500
+instrument_mode: stocks_only
+
+parameters:
+  # Trend filter
+  ma_period: 100
+  ma_slope_min_periods: 20
+
+  # Pullback detection (OR condition)
+  min_down_days: 3
+  max_down_days: 7
+  min_pullback_pct: 0.03
+  max_pullback_pct: 0.08
+
+  # Entry confirmation
+  entry_trigger: prior_day_high
+
+  # Indicator filters
+  use_adx_filter: false
+  use_rsi_filter: true
+  rsi_period: 14
+  rsi_min: 40
+  rsi_max: 50
+  use_dual_ma: false
+
+  # Regime filter — CHANGED: false → true (strategy-level gate, now implemented)
+  use_regime_filter: true
+
+  # 4-stage regime — CHANGED: false → true (enables WEAK_BULL via SPY 50/200MA)
+  regime_4stage: true
+
+  # Indicator periods
+  atr_period: 14
+  lookback_days: 120
+
+entry_rules:
+  min_volume: 1000000
+  max_spread_pct: 0.005
+  avoid_earnings: true
+
+stop_rules:
+  method: pullback_low
+  buffer_atr_multiple: 0.2
+
+exit_rules:
+  primary_target_r: 3.0
+  use_trailing_stop: true
+  trailing:
+    atr_multiple: 2.0
+    activate_after_r: 3.0

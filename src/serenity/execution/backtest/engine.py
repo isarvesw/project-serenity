@@ -133,12 +133,18 @@ class BacktestEngine:
         else:
             data_sorted, data_date_lists, data_by_date = _PREPROCESS_CACHE[cache_key]
 
-        # Pre-index VIX by date for fast daily lookup
+        # Pre-index VIX by date for fast daily lookup; build series for regime detection
         vix_by_date: dict[date, float] = {}
+        vix_series_for_regime: pd.Series | None = None
         if vix_data is not None and not vix_data.empty:
             vix_df = vix_data.copy()
             vix_df["date"] = pd.to_datetime(vix_df["date"]).dt.date
             vix_by_date = dict(zip(vix_df["date"], vix_df["close"].astype(float)))
+            # Series with Timestamp index for regime percentile calculation
+            vix_series_for_regime = pd.Series(
+                vix_df["close"].values,
+                index=pd.to_datetime(vix_df["date"]),
+            )
 
         # Normalize SPY data for regime detection (only used when regime_adjustment configured)
         spy_df_normalized: pd.DataFrame | None = None
@@ -161,8 +167,15 @@ class BacktestEngine:
             if current_date in vix_by_date:
                 self._risk_engine.update_vix(vix_by_date[current_date])
             if regime_active and spy_df_normalized is not None:
-                regime = detect_regime(spy_df_normalized, current_date)
+                use_4stage = any(s.use_4stage_regime() for s in self._strategies)
+                regime = detect_regime(
+                    spy_df_normalized, current_date,
+                    short_ma_period=50 if use_4stage else None,
+                    vix_series=vix_series_for_regime,
+                )
                 self._risk_engine.update_regime(regime)
+                for strategy in self._strategies:
+                    strategy.set_regime(regime)
 
             # 1. Check exits for open positions
             self._check_exits(portfolio, data_by_date, current_date)

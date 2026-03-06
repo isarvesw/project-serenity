@@ -39,6 +39,15 @@ STRATEGY_CLASSES = {
     "pullback_m001": PullbackStrategy,
     "pullback_m002": PullbackStrategy,
     "pullback_m003": PullbackStrategy,
+    "pullback_m003_h01": PullbackStrategy,
+    "pullback_m003_h02": PullbackStrategy,
+    "pullback_m003_h03": PullbackStrategy,
+    "pullback_m003_h04": PullbackStrategy,
+    "pullback_m003_h01_2": PullbackStrategy,
+    "pullback_m003_h05": PullbackStrategy,
+    "pullback_m003_h06": PullbackStrategy,
+    "pullback_m003_h07a": PullbackStrategy,
+    "pullback_m003_h07b": PullbackStrategy,
 }
 
 
@@ -145,7 +154,29 @@ def main() -> int:
     lookback_buffer = int(max_lookback * 1.5)
     data_start = start_date - timedelta(days=lookback_buffer)
     data = data_service.get_multi_bars(symbols, data_start, end_date)
-    console.info(f"Data loaded: {len(data)} symbols\n")
+    console.info(f"Data loaded: {len(data)} symbols")
+
+    # Load SPY for regime detection (extra year for 200MA warm-up)
+    spy_df: pd.DataFrame | None = None
+    spy_start = start_date - timedelta(days=365)
+    spy_df = data_service.get_bars("SPY", spy_start, end_date)
+    if spy_df is not None and not spy_df.empty:
+        console.info(f"SPY loaded for regime filter: {len(spy_df)} bars")
+    else:
+        spy_df = None
+        console.info("SPY not available — regime filter inactive")
+
+    # Load VIX for choppy_bull regime detection
+    from pathlib import Path as _Path
+    vix_df: pd.DataFrame | None = None
+    vix_path = _Path(paths.clean_dir) / "VIX.parquet"
+    if vix_path.exists():
+        import pandas as _pd
+        vix_df = _pd.read_parquet(vix_path)
+        console.info(f"VIX loaded for choppy_bull regime: {len(vix_df)} bars")
+    else:
+        console.info("VIX data not found — choppy_bull regime inactive")
+    console.info("")
 
     # Build tester
     strategy = strategy_cls(strategy_cfg)
@@ -206,7 +237,7 @@ def main() -> int:
     )
 
     # Run
-    result: WalkForwardResult = tester.run(data, start_date, end_date)
+    result: WalkForwardResult = tester.run(data, start_date, end_date, spy_data=spy_df, vix_data=vix_df)
 
     # Print summary table
     df = result.summary_dataframe()

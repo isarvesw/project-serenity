@@ -36,6 +36,15 @@ STRATEGY_CLASSES = {
     "pullback_m001": PullbackStrategy,
     "pullback_m002": PullbackStrategy,
     "pullback_m003": PullbackStrategy,
+    "pullback_m003_h01": PullbackStrategy,
+    "pullback_m003_h02": PullbackStrategy,
+    "pullback_m003_h03": PullbackStrategy,
+    "pullback_m003_h04": PullbackStrategy,
+    "pullback_m003_h01_2": PullbackStrategy,
+    "pullback_m003_h05": PullbackStrategy,
+    "pullback_m003_h06": PullbackStrategy,
+    "pullback_m003_h07a": PullbackStrategy,
+    "pullback_m003_h07b": PullbackStrategy,
 }
 
 

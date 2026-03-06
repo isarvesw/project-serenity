@@ -1,0 +1,63 @@
+# Pullback Strategy — m003_h04
+# Hypothesis: Lower target R (2.5 vs 3.0) improves completion rate in weak/choppy regimes.
+# Parent: pullback_m003
+# Change: primary_target_r: 3.0 → 2.5
+#
+# RF signal: primary_target_r is 2nd in importance (0.178 mean cross-regime),
+# consistent across all 4 windows. 3R target may be too ambitious in choppy or
+# weak markets where trends don't extend as far — trades get close to target then
+# reverse before hitting it. 2.5R trades off smaller winners for higher completion rate.
+# Trailing stop activates at 2.5R to preserve gains if trend continues.
+#
+# Status: in_progress — awaiting grid sweep + WF OOS validation
+
+name: pullback_m003_h04
+enabled: true
+universe: liquid_sp500
+instrument_mode: stocks_only
+
+parameters:
+  # Trend filter
+  ma_period: 100
+  ma_slope_min_periods: 20
+
+  # Pullback detection (OR condition)
+  min_down_days: 3
+  max_down_days: 7
+  min_pullback_pct: 0.03
+  max_pullback_pct: 0.08
+
+  # Entry confirmation
+  entry_trigger: prior_day_high
+
+  # Indicator filters
+  use_adx_filter: false
+  use_rsi_filter: true
+  rsi_period: 14
+  rsi_min: 40
+  rsi_max: 50
+  use_dual_ma: false
+
+  # Regime filter — disabled
+  use_regime_filter: false
+
+  # Indicator periods
+  atr_period: 14
+  lookback_days: 120
+
+entry_rules:
+  min_volume: 1000000
+  max_spread_pct: 0.005
+  avoid_earnings: true
+
+stop_rules:
+  method: pullback_low
+  buffer_atr_multiple: 0.2
+
+exit_rules:
+  # CHANGED: primary_target_r 3.0 → 2.5; trailing activates at 2.5R
+  primary_target_r: 2.5
+  use_trailing_stop: true
+  trailing:
+    atr_multiple: 2.0
+    activate_after_r: 2.5

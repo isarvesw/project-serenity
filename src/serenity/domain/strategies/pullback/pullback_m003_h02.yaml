@@ -1,0 +1,62 @@
+# Pullback Strategy — m003_h02
+# Hypothesis: Dual MA confirmation reduces false entries in choppy markets.
+# Parent: pullback_m003
+# Change: use_dual_ma: false → true
+#
+# RF signal: use_dual_ma is 3rd in importance (0.161 mean cross-regime), with
+# notably higher importance in bull regimes (0.229 BT-3) than bear (0.106 BT-1).
+# Dual MA adds a second trend confirmation layer — hypothesis is that requiring
+# both MAs to align reduces false entries in sideways/choppy conditions.
+# Regime note: RF suggests this helps more in trending markets; uncertain in bear.
+#
+# Status: in_progress — awaiting grid sweep + WF OOS validation
+
+name: pullback_m003_h02
+enabled: true
+universe: liquid_sp500
+instrument_mode: stocks_only
+
+parameters:
+  # Trend filter
+  ma_period: 100
+  ma_slope_min_periods: 20
+
+  # Pullback detection (OR condition)
+  min_down_days: 3
+  max_down_days: 7
+  min_pullback_pct: 0.03
+  max_pullback_pct: 0.08
+
+  # Entry confirmation
+  entry_trigger: prior_day_high
+
+  # Indicator filters — CHANGED: use_dual_ma false → true
+  use_adx_filter: false
+  use_rsi_filter: true
+  rsi_period: 14
+  rsi_min: 40
+  rsi_max: 50
+  use_dual_ma: true
+
+  # Regime filter — disabled
+  use_regime_filter: false
+
+  # Indicator periods
+  atr_period: 14
+  lookback_days: 120
+
+entry_rules:
+  min_volume: 1000000
+  max_spread_pct: 0.005
+  avoid_earnings: true
+
+stop_rules:
+  method: pullback_low
+  buffer_atr_multiple: 0.2
+
+exit_rules:
+  primary_target_r: 3.0
+  use_trailing_stop: true
+  trailing:
+    atr_multiple: 2.0
+    activate_after_r: 3.0

@@ -129,6 +129,8 @@ class RegimeAdjustmentConfig(BaseModel):
     """
 
     bull: RegimeAdjustmentEntry = Field(default_factory=RegimeAdjustmentEntry)
+    choppy_bull: RegimeAdjustmentEntry | None = None  # None = falls back to neutral scaling
+    weak_bull: RegimeAdjustmentEntry | None = None    # None = falls back to neutral scaling
     neutral: RegimeAdjustmentEntry = Field(
         default_factory=lambda: RegimeAdjustmentEntry(
             r_scale=0.5, heat_cap_scale=0.5, max_new_entries=2

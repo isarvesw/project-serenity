@@ -331,6 +331,10 @@ class RiskEngine:
         adj = self._config.regime_adjustment
         if self._current_regime == MarketRegime.BULL:
             return adj.bull
+        if self._current_regime == MarketRegime.CHOPPY_BULL:
+            return adj.choppy_bull if adj.choppy_bull is not None else adj.neutral
+        if self._current_regime == MarketRegime.WEAK_BULL:
+            return adj.weak_bull if adj.weak_bull is not None else adj.neutral
         if self._current_regime == MarketRegime.NEUTRAL:
             return adj.neutral
         return adj.bear

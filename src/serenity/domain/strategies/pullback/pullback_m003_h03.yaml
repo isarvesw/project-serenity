@@ -1,0 +1,66 @@
+# Pullback Strategy — m003_h03
+# Hypothesis: ATR-based stop adapts to volatility, reducing stop-outs in choppy regimes.
+# Parent: pullback_m003
+# Change: stop method: pullback_low → atr_multiple
+#
+# RF signal: method is 5th in importance (0.145 mean cross-regime), with higher
+# importance in bear regimes (0.184 BT-1) than pure bull (0.098 BT-3).
+# pullback_low stop is mechanically tied to the pullback low price — in choppy markets
+# this can be very close to entry, leading to premature stop-outs. ATR-based stop
+# scales with current volatility, potentially giving trades more room to breathe.
+#
+# Note: m003 grid results showed pullback_low outperforms atr_multiple for RSI-filtered
+# entries on 2021-2023 IS data. This hypothesis tests whether that holds cross-regime.
+#
+# Status: in_progress — awaiting grid sweep + WF OOS validation
+
+name: pullback_m003_h03
+enabled: true
+universe: liquid_sp500
+instrument_mode: stocks_only
+
+parameters:
+  # Trend filter
+  ma_period: 100
+  ma_slope_min_periods: 20
+
+  # Pullback detection (OR condition)
+  min_down_days: 3
+  max_down_days: 7
+  min_pullback_pct: 0.03
+  max_pullback_pct: 0.08
+
+  # Entry confirmation
+  entry_trigger: prior_day_high
+
+  # Indicator filters
+  use_adx_filter: false
+  use_rsi_filter: true
+  rsi_period: 14
+  rsi_min: 40
+  rsi_max: 50
+  use_dual_ma: false
+
+  # Regime filter — disabled
+  use_regime_filter: false
+
+  # Indicator periods
+  atr_period: 14
+  lookback_days: 120
+
+entry_rules:
+  min_volume: 1000000
+  max_spread_pct: 0.005
+  avoid_earnings: true
+
+stop_rules:
+  # CHANGED: pullback_low → atr_multiple
+  method: atr_multiple
+  atr_multiple: 1.2
+
+exit_rules:
+  primary_target_r: 3.0
+  use_trailing_stop: true
+  trailing:
+    atr_multiple: 2.0
+    activate_after_r: 3.0

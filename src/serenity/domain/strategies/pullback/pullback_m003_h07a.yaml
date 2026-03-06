@@ -1,0 +1,72 @@
+# Pullback Strategy — m003_h07a
+# Hypothesis: Strategy-level regime gate (no new entries when regime ≠ bull) reduces
+#             losses in choppy/bear markets.
+# Parent: pullback_m003
+# Change: use_regime_filter: false → true  (NOW IMPLEMENTED — see strategy.py set_regime)
+#
+# Note: h05 tested this same parameter but use_regime_filter was inert — the parameter
+# existed in YAML but was never read by strategy code. h07a is the first real test.
+# The gate: if SPY regime ≠ BULL (per detect_regime 200MA + slope), no new signals
+# are generated. Open trades are not affected.
+#
+# Regime definition (regime.py):
+#   BULL:    SPY > 200MA AND slope > +0.5%
+#   NEUTRAL: |slope| <= 0.5% (flat trend)
+#   BEAR:    SPY < 200MA OR slope < -0.5%
+#
+# Expected trade-off:
+#   - Fewer trades (signals rejected in neutral/bear days)
+#   - Potentially better quality — only entering when market trend is confirmed
+#   - If 2025 weakness occurs while regime = BULL, this gate cannot help
+#
+# Status: in_progress — awaiting WF OOS validation
+
+name: pullback_m003_h07a
+enabled: true
+universe: liquid_sp500
+instrument_mode: stocks_only
+
+parameters:
+  # Trend filter
+  ma_period: 100
+  ma_slope_min_periods: 20
+
+  # Pullback detection (OR condition)
+  min_down_days: 3
+  max_down_days: 7
+  min_pullback_pct: 0.03
+  max_pullback_pct: 0.08
+
+  # Entry confirmation
+  entry_trigger: prior_day_high
+
+  # Indicator filters
+  use_adx_filter: false
+  use_rsi_filter: true
+  rsi_period: 14
+  rsi_min: 40
+  rsi_max: 50
+  use_dual_ma: false
+
+  # Regime filter — CHANGED: false → true (now implemented as hard strategy-level gate)
+  use_regime_filter: true
+
+  # Indicator periods
+  atr_period: 14
+  lookback_days: 120
+
+entry_rules:
+  min_volume: 1000000
+  max_spread_pct: 0.005
+  avoid_earnings: true
+
+stop_rules:
+  method: pullback_low
+  buffer_atr_multiple: 0.2
+
+exit_rules:
+  primary_target_r: 3.0
+  use_trailing_stop: true
+  trailing:
+    atr_multiple: 2.0
+    activate_after_r: 3.0

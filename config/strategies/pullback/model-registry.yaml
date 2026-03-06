@@ -38,16 +38,130 @@ models:
     #   parent: which model this derives from
     #   hypothesis: the specific claim being tested (one sentence)
     #   param_change: exact change from parent config (field: old → new)
+    #   rf_importance: importance rank from regime-aware RF spike (spikes/regime_param_sensitivity.py)
     #   status: in_progress | passed | failed
     #   oos_expectancy_r: (fill in when OOS run completes)
-    # Example (placeholder — remove when first real hypothesis is added):
-    # pullback_m003_h01:
-    #   parent: pullback_m003
-    #   hypothesis: "Regime filter gates 2025-style chop"
-    #   param_change: "use_regime_filter: false → true"
-    #   status: in_progress
+
+    pullback_m003_h05:
+      parent: pullback_m003
+      hypothesis: "Regime filter as hard entry gate reduces losses in bear/neutral markets"
+      param_change: "use_regime_filter: false → true"
+      rf_importance: "n/a — structural change, not a grid parameter"
+      status: failed
+      wrong_model: true   # use_regime_filter was inert — parameter never read by strategy code
+      validation_method: point_oos
+      oos_2024_expectancy_r: 2.657
+      oos_2025_expectancy_r: -0.109
+      failure_reason: "Parameter was inert — identical results to m003 confirm no code path was changed. Retroactively: entry gates are the wrong model per design/12-regime-as-risk-modifier.md. Strategy should never be disabled by regime; risk engine should scale down instead."
+
+    # h05, h07a, h07b all tested entry gates — the explicitly wrong model per design/12.
+    # Per design/12: "Regimes do not choose strategies. They only adjust risk and exposure."
+    # h08 corrects course: pure risk engine adjustment (choppy_bull sizing), no entry gate.
+
+    pullback_m003_h08:
+      parent: pullback_m003
+      hypothesis: "Adding a CHOPPY_BULL regime (SPY above 200MA but VIX > 50th pct trailing 252d) with r_scale=0.5 reduces losses in elevated-vol bull periods without blocking entries"
+      param_change: "risk engine only — new regime state choppy_bull: r_scale=0.5, heat_cap_scale=0.5, max_new_entries=3. No strategy config change. m003 YAML unchanged."
+      rf_importance: "n/a — risk engine architecture change per design/12 and deep-dive 13"
+      status: passed
+      validation_method: walk_forward
+      wf1_oos_2024_expectancy_r: 2.657
+      wfc_oos_2025_expectancy_r: 0.508
+      notes: "Both OOS windows positive. 2025 flips from -0.109R to +0.508R purely via position sizing — strategy ran in all regimes. Correct model per design/12."
+
+    pullback_m003_h07a:
+      parent: pullback_m003
+      hypothesis: "Strategy-level regime gate (no new entries when regime ≠ bull)"
+      param_change: "use_regime_filter: false → true (implemented via set_regime hook)"
+      rf_importance: "n/a — structural code change"
+      status: failed
+      wrong_model: true   # entry gate = wrong model per design/12-regime-as-risk-modifier.md
+      validation_method: walk_forward
+      wf1_oos_2024_expectancy_r: 2.657
+      wfc_oos_2025_expectancy_r: -0.161
+      failure_reason: "Wrong model — design/12 explicitly states strategy must run in all regimes; regime gates belong in risk engine only. Also: OOS 2025 worse than m003 (-0.161R vs -0.109R), confirming gate approach doesn't work."
+
+    pullback_m003_h07b:
+      parent: pullback_m003
+      hypothesis: "4-stage regime (BULL/WEAK_BULL/NEUTRAL/BEAR) using SPY 50/200MA relationship as entry gate"
+      param_change: "use_regime_filter: false → true; regime_4stage: false → true"
+      rf_importance: "n/a — structural architecture change"
+      status: failed
+      validation_method: walk_forward
+      wf1_oos_2024_expectancy_r: 2.657
+      wfc_oos_2025_expectancy_r: -0.153
+      wrong_model: true   # entry gate = wrong model per design/12-regime-as-risk-modifier.md
+      failure_reason: "Wrong model — same as h07a. Additionally: SPY 50MA only crossed below 200MA in June 2025, after Jan-Feb weakness already occurred. Gate cannot be early enough. Correct approach: risk scaling in risk engine, not entry gating in strategy layer."
+
 
   retired:
     # Hypothesis entries that ran the full OOS gate and failed.
     # Never delete — failed experiments are institutional memory.
     # Move from hypothesis: to retired: with a failure_reason note.
+    #
+    # Note: h01 and h01_2 were retired after full WF. h02 retired after zero-trade
+    # result (no WF needed). h03, h04, h05 were retired based on point OOS backtests
+    # (2024 + 2025 fixed windows) — this predates the process rule requiring WF before
+    # retirement. Marked below as validation_method: point_oos for traceability.
+    # From h06 onward, WF is required before any retirement decision.
+
+    pullback_m003_h06:
+      parent: pullback_m003
+      hypothesis: "Combining ATR stop + 2.5R target improves completion rate and reduces premature stop-outs better than either change alone"
+      param_change: "stop method: pullback_low → atr_multiple (1.2); primary_target_r: 3.0 → 2.5; trailing activate_after_r: 3.0 → 2.5"
+      rf_importance: "h03 (#5, 0.145) + h04 (#2, 0.178) — combined from two individually marginal changes"
+      status: failed
+      validation_method: walk_forward
+      wf1_oos_2024_expectancy_r: 1.981   # IS=2021-2023; weaker than m003 2.591R
+      wfc_oos_2025_expectancy_r: 0.095   # IS=2023-2024; marginally positive vs m003 -0.109R
+      failure_reason: "OOS 2024 significantly weaker than m003 (1.981R vs 2.591R). OOS 2025 marginally positive (+0.095R) but trades off too much 2024 performance. ATR stop + lower target converts big wins to smaller wins — closes the h03+h04 lineage. 2025 fix requires structural change."
+
+    pullback_m003_h02:
+      parent: pullback_m003
+      hypothesis: "Dual MA confirmation reduces false entries in choppy/sideways markets"
+      param_change: "use_dual_ma: false → true"
+      rf_importance: "#3 (0.161 mean, higher in bull 0.229 than bear 0.106)"
+      status: failed
+      oos_expectancy_r: 0.0
+      failure_reason: "Zero trades in both IS (2021-2023) and OOS (2024). Dual MA filter too restrictive — eliminates all signals. Strategy inactive."
+
+    pullback_m003_h01:
+      parent: pullback_m003
+      hypothesis: "Shorter MA (75 vs 100) improves cross-regime robustness"
+      param_change: "ma_period: 100 → 75"
+      rf_importance: "#1 (0.242 mean cross-regime)"
+      status: failed
+      oos_expectancy_r: 0.394   # OOS 2024 — weaker than m003's 2.591R
+      failure_reason: "IS negative (-0.078R), OOS positive but significantly weaker than m003. Shorter MA adds noise, not signal."
+
+    pullback_m003_h04:
+      parent: pullback_m003
+      hypothesis: "Lower target R (2.5 vs 3.0) improves completion rate in weak/choppy regimes"
+      param_change: "primary_target_r: 3.0 → 2.5; trailing activate_after_r: 3.0 → 2.5"
+      rf_importance: "#2 (0.178 mean cross-regime)"
+      status: failed
+      validation_method: point_oos   # pre-dates WF-mandatory rule; see retired: header note
+      oos_2024_expectancy_r: 2.291
+      oos_2025_expectancy_r: -0.046
+      failure_reason: "OOS 2024 close to m003 (2.291R vs 2.591R). OOS 2025 marginally better (-0.046R vs -0.109R) but still negative. Does not clear OOS gate. Single parameter change insufficient to fix 2025 weakness."
+
+    pullback_m003_h03:
+      parent: pullback_m003
+      hypothesis: "ATR-based stop adapts to volatility, reducing premature stop-outs in choppy regimes"
+      param_change: "stop method: pullback_low → atr_multiple (atr_multiple: 1.2)"
+      rf_importance: "#5 (0.145 mean, higher in bear 0.184 than bull 0.098)"
+      status: failed
+      validation_method: point_oos   # pre-dates WF-mandatory rule; see retired: header note
+      oos_2024_expectancy_r: 2.201
+      oos_2025_expectancy_r: -0.025
+      failure_reason: "OOS 2024 slightly weaker than m003 (2.201R vs 2.591R). OOS 2025 marginally better (-0.025R vs -0.109R) with more trades (89 vs 35) but still negative. Does not clear OOS gate (must be positive consistently across both windows)."
+
+    pullback_m003_h01_2:
+      parent: pullback_m003
+      hypothesis: "Longer MA (120 vs 100) reduces noise in choppy regimes via stricter trend filter"
+      param_change: "ma_period: 100 → 120"
+      rf_importance: "#1 (0.242) — opposite direction to h01"
+      status: failed
+      oos_2024_expectancy_r: 2.217
+      oos_2025_expectancy_r: -0.254
+      failure_reason: "OOS 2024 close to m003 (2.217R vs 2.591R) but OOS 2025 worse (-0.254R vs -0.109R, only 20 trades). Stricter filter reduces opportunity without improving quality in weak regimes."

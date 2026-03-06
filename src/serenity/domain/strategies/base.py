@@ -3,10 +3,14 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from datetime import date
+from typing import TYPE_CHECKING
 
 import pandas as pd
 
 from serenity.core.models import Signal
+
+if TYPE_CHECKING:
+    from serenity.domain.market.regime import MarketRegime
 
 
 class Strategy(ABC):
@@ -51,3 +55,20 @@ class Strategy(ABC):
     def required_lookback_days(self) -> int:
         """Minimum calendar days of historical data required."""
         ...
+
+    def set_regime(self, regime: "MarketRegime") -> None:
+        """Receive current market regime before compute_signals is called.
+
+        Override in strategies that use regime as an entry gate.
+        Default is a no-op — regime is ignored unless overridden.
+        """
+        pass
+
+    def use_4stage_regime(self) -> bool:
+        """Whether this strategy requires 4-stage regime detection (SPY 50/200MA).
+
+        When True, the engine passes short_ma_period=50 to detect_regime(),
+        enabling WEAK_BULL classification alongside BULL/NEUTRAL/BEAR.
+        Default is False — standard 3-stage detection.
+        """
+        return False

@@ -121,6 +121,8 @@ class WalkForwardTester:
         data: dict[str, pd.DataFrame],
         start_date: date,
         end_date: date,
+        spy_data: pd.DataFrame | None = None,
+        vix_data: pd.DataFrame | None = None,
     ) -> WalkForwardResult:
         """Run walk-forward testing across the full date range."""
         wf_config = self._backtest_config.walk_forward
@@ -138,11 +140,11 @@ class WalkForwardTester:
 
             # Run IS backtest
             is_engine = self._create_engine()
-            window.is_result = is_engine.run(data, window.is_start, window.is_end)
+            window.is_result = is_engine.run(data, window.is_start, window.is_end, spy_data=spy_data, vix_data=vix_data)
 
             # Run OOS backtest
             oos_engine = self._create_engine()
-            window.oos_result = oos_engine.run(data, window.oos_start, window.oos_end)
+            window.oos_result = oos_engine.run(data, window.oos_start, window.oos_end, spy_data=spy_data, vix_data=vix_data)
 
             logger.info(
                 f"  IS: {window.is_result.metrics.total_trades} trades, "

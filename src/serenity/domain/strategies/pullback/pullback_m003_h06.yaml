@@ -1,0 +1,70 @@
+# Pullback Strategy — m003_h06
+# Hypothesis: Combining ATR stop + 2.5R target improves completion rate and reduces
+#             premature stop-outs in choppy regimes better than either change alone.
+# Parent: pullback_m003
+# Changes (two simultaneous):
+#   stop method: pullback_low → atr_multiple (atr_multiple: 1.2)   [from h03]
+#   primary_target_r: 3.0 → 2.5; trailing activate_after_r: 3.0 → 2.5  [from h04]
+#
+# Rationale: h03 and h04 each showed marginal OOS 2025 improvement individually
+# (-0.025R and -0.046R vs m003's -0.109R) without clearing the gate. The ATR stop
+# gives trades more room in volatile conditions; the lower target improves completion
+# rate. Combined, the question is whether the two effects are additive.
+#
+# Note: Multi-parameter hypotheses are harder to attribute — if this passes, we won't
+# know which change contributed more. But if it fails, it closes the h03+h04 lineage
+# cleanly and confirms single-parameter adjustments cannot fix 2025 weakness.
+#
+# Status: in_progress — awaiting WF OOS validation
+
+name: pullback_m003_h06
+enabled: true
+universe: liquid_sp500
+instrument_mode: stocks_only
+
+parameters:
+  # Trend filter
+  ma_period: 100
+  ma_slope_min_periods: 20
+
+  # Pullback detection (OR condition)
+  min_down_days: 3
+  max_down_days: 7
+  min_pullback_pct: 0.03
+  max_pullback_pct: 0.08
+
+  # Entry confirmation
+  entry_trigger: prior_day_high
+
+  # Indicator filters
+  use_adx_filter: false
+  use_rsi_filter: true
+  rsi_period: 14
+  rsi_min: 40
+  rsi_max: 50
+  use_dual_ma: false
+
+  # Regime filter — disabled
+  use_regime_filter: false
+
+  # Indicator periods
+  atr_period: 14
+  lookback_days: 120
+
+entry_rules:
+  min_volume: 1000000
+  max_spread_pct: 0.005
+  avoid_earnings: true
+
+stop_rules:
+  # CHANGED: pullback_low → atr_multiple (from h03)
+  method: atr_multiple
+  atr_multiple: 1.2
+
+exit_rules:
+  # CHANGED: primary_target_r 3.0 → 2.5; trailing activates at 2.5R (from h04)
+  primary_target_r: 2.5
+  use_trailing_stop: true
+  trailing:
+    atr_multiple: 2.0
+    activate_after_r: 2.5

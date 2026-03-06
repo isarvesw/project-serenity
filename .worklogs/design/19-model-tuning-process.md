@@ -1,6 +1,6 @@
 # Model Tuning Process — From Stress Test to Next Candidate
 
-**Status:** DRAFT — pending RF spike validation. Formalise as standard process once spike proves it produces actionable, sensible outputs.
+**Status:** CONFIRMED — RF spike validated (2026-03-04). WF mandatory before hypothesis retirement (from h06, 2026-03-05).
 
 **Created:** 2026-03-04
 
@@ -183,7 +183,7 @@ Without this step, Phase 2 has no target. RF importance on a model that performs
 **Goal:** Confirm that the IS improvement generalises out-of-sample.
 
 **Steps:**
-- Run WF for top combo(s) from Phase 4
+- Run WF for each hypothesis candidate
 - OOS window must be strictly future relative to IS — no lookahead
 - Evaluate across multiple WF windows, not just one
 
@@ -191,6 +191,10 @@ Without this step, Phase 2 has no target. RF importance on a model that performs
 - OOS E(R) > 0 across multiple WF windows
 - Does not significantly degrade performance in regimes where the current model works
 - Risk ladder behaviour acceptable — candidate is not hitting defensive or kill-switch state constantly
+
+**Walk-forward is mandatory before retirement.** A hypothesis is not retired — passed or failed — based on point backtests alone. Fixed-window OOS backtests (e.g. BT 2024, BT 2025) may be used as a cheap pre-screen to decide whether to invest compute in a full WF, but they are not a substitute for it. The retirement decision in the registry must reference WF results.
+
+> **Rationale:** h03–h05 were retired based on point OOS backtests, not full WF. This was a process shortcut that makes their failure conclusions less rigorous. Going forward (from h06), all hypothesis retirements require WF. h03–h05 are marked in the registry as retired-by-point-OOS as an explicit exception.
 
 Failing OOS is informative. Document the failure mode and return to Phase 3 with updated understanding. Do not iterate by tweaking and re-running OOS until something passes — that is OOS overfitting.
 

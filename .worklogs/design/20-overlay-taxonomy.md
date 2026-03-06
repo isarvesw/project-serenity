@@ -39,9 +39,29 @@ Sizing overlays     →  position sizing and R-scaling
 Universe overlays   →  symbol set restrictions        [future]
                         examples: sector filter, market cap tier, exclude list
 
-Execution overlays  →  fill and cost assumptions      [future]
-                        examples: slippage model, commission structure
-                        (relevant at paper/live stages)
+Execution overlays  →  fill realism and cost assumptions  [future]
+                        Two distinct phenomena:
+                        - Slippage: entry/exit fills at worse price than signal
+                          price due to spread, market impact, or timing
+                          (e.g. signal at prior day high but fill 0.1% above it)
+                        - Gap risk: overnight gaps through stop — stock opens
+                          beyond the stop level after bad news so actual loss
+                          exceeds 1R (e.g. stop at $95, opens at $88)
+
+                        Example fields:
+                          slippage_model:  none | fixed_bps | pct_of_atr
+                          gap_risk_model:  none | historical_gap_distribution
+                          commission:      none | per_share | per_trade
+
+                        Today the backtest assumes perfect fills at signal price
+                        — no slippage, no gap-through-stop. Execution overlays
+                        allow stress-testing fill realism: "what if fills are
+                        5bps worse?" or "what if 10% of stop-outs gap through
+                        by 0.5R?" Slippage and gap risk are the primary
+                        motivators for this overlay group. Matters most at
+                        paper/live stages when comparing simulated vs. actual
+                        fills. For Stage 1 research, perfect-fill assumption
+                        is acceptable.
 
 Regime overlays     →  regime classification overrides [future]
                         examples: force "bear" during specific date ranges

@@ -1,0 +1,69 @@
+# Pullback Strategy — m003_h05
+# Hypothesis: Regime filter as a hard entry gate reduces losses in bear/neutral markets.
+# Parent: pullback_m003
+# Change: use_regime_filter: false → true
+#
+# Context: All single-parameter changes (h01-h04) failed to fix m003's 2025 weakness.
+# m003 currently uses the regime filter only at the risk engine layer (sizing down in
+# neutral/bear via regime_adjustment r_scale). It does NOT gate entries at the signal
+# level — the strategy still generates and takes entries in neutral/bear regimes.
+#
+# This hypothesis makes regime a hard gate: no new entries when SPY is below its 200MA
+# (bear or neutral regime). Trades already open are not affected.
+#
+# Expected trade-off:
+#   - Fewer trades overall (some valid setups rejected in neutral regimes)
+#   - Potentially better quality — only entering when broad market confirms trend
+#   - May not help if 2025 weakness occurs while SPY is above 200MA (i.e. regime = bull)
+#
+# Status: in_progress — awaiting WF OOS validation
+
+name: pullback_m003_h05
+enabled: true
+universe: liquid_sp500
+instrument_mode: stocks_only
+
+parameters:
+  # Trend filter
+  ma_period: 100
+  ma_slope_min_periods: 20
+
+  # Pullback detection (OR condition)
+  min_down_days: 3
+  max_down_days: 7
+  min_pullback_pct: 0.03
+  max_pullback_pct: 0.08
+
+  # Entry confirmation
+  entry_trigger: prior_day_high
+
+  # Indicator filters
+  use_adx_filter: false
+  use_rsi_filter: true
+  rsi_period: 14
+  rsi_min: 40
+  rsi_max: 50
+  use_dual_ma: false
+
+  # Regime filter — CHANGED: false → true (hard entry gate)
+  use_regime_filter: true
+
+  # Indicator periods
+  atr_period: 14
+  lookback_days: 120
+
+entry_rules:
+  min_volume: 1000000
+  max_spread_pct: 0.005
+  avoid_earnings: true
+
+stop_rules:
+  method: pullback_low
+  buffer_atr_multiple: 0.2
+
+exit_rules:
+  primary_target_r: 3.0
+  use_trailing_stop: true
+  trailing:
+    atr_multiple: 2.0
+    activate_after_r: 3.0
